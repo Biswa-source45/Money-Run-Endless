@@ -6,8 +6,8 @@
   LanternRun.CONFIG = {
     MAX_LIVES: 3,
     HIT_INVINCIBLE_SEC: 1.45,
-    SWIPE_THRESHOLD_PX: 22,
-    INPUT_BUFFER_SEC: 0.14,
+    SWIPE_THRESHOLD_PX: 18,
+    INPUT_BUFFER_SEC: 0.16,
 
     // World & 2.5D projection tuning (world depth z: 1.0 = horizon, 0.0 = camera)
     PLAYER_Z: 0.13,
@@ -15,18 +15,20 @@
     GROUND_RATIO: 0.90,
     FOV_SCALE: 0.24,
     LANE_WORLD_STEP: 0.31,
+    CAMERA_LANE_FOLLOW: 0.28,
 
     // Forward speed (z-units per second)
-    BASE_SPEED: 0.56,
+    BASE_SPEED: 0.54,
     MAX_BONUS_SPEED: 0.44,
-    SPEED_ACCEL_PER_SEC: 0.0055,
-    SPEED_BOOSTER_MULT: 1.62,
+    SPEED_ACCEL_PER_SEC: 0.0052,
+    SPEED_BOOSTER_MULT: 1.60,
 
     // Player movement & vertical physics (y in normalized obstacle-height units)
-    LANE_LERP_SPEED: 16,
-    GRAVITY: 15.2,
-    JUMP_VELOCITY: 5.55,
-    HIGH_JUMP_VELOCITY: 7.55,
+    LANE_SPRING_STIFFNESS: 260,
+    LANE_SPRING_DAMPING: 27,
+    GRAVITY: 14.4,
+    JUMP_VELOCITY: 6.05,
+    HIGH_JUMP_VELOCITY: 8.15,
     SLIDE_DURATION_SEC: 0.62,
     BARRIER_CLEAR_Y: 0.62,
     CRATE_CLEAR_Y: 1.18,

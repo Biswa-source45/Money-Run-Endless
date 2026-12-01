@@ -94,6 +94,8 @@
       this.player = {
         targetLane: 0,
         laneX: 0,
+        laneVel: 0,
+        cameraLane: 0,
         y: 0,
         vy: 0,
         isJumping: false,
@@ -133,7 +135,7 @@
 
       this.horizonY = this.height * CFG.HORIZON_RATIO;
       this.playerGroundY = this.height * 0.82;
-      this.roadHalfWidthAtPlayer = Math.min(this.width * 0.37, 175);
+      this.roadHalfWidthAtPlayer = Math.min(this.width * 0.37, 215);
       this.unitHeightPx = this.height * 0.135;
 
       if (this.state !== 'PLAYING') {
@@ -308,13 +310,19 @@
         if (this.streakTimer <= 0) this.lanternStreak = 0;
       }
 
-      // Player horizontal lane lerp
-      const dxLane = this.player.targetLane - this.player.laneX;
-      this.player.laneX += dxLane * Math.min(1, dt * CFG.LANE_LERP_SPEED);
+      // Smooth critically-damped spring for fluid lane switching + camera pan
+      const springForce = (this.player.targetLane - this.player.laneX) * CFG.LANE_SPRING_STIFFNESS;
+      this.player.laneVel += (springForce - this.player.laneVel * CFG.LANE_SPRING_DAMPING) * dt;
+      this.player.laneX += this.player.laneVel * dt;
+      if (Math.abs(this.player.targetLane - this.player.laneX) < 0.002 && Math.abs(this.player.laneVel) < 0.02) {
+        this.player.laneX = this.player.targetLane;
+        this.player.laneVel = 0;
+      }
+      this.player.cameraLane += (this.player.laneX * CFG.CAMERA_LANE_FOLLOW - this.player.cameraLane) * Math.min(1, dt * 8.5);
 
       // Squash & stretch recovery
-      this.player.squashX += (1 - this.player.squashX) * Math.min(1, dt * 14);
-      this.player.squashY += (1 - this.player.squashY) * Math.min(1, dt * 14);
+      this.player.squashX += (1 - this.player.squashX) * Math.min(1, dt * 11);
+      this.player.squashY += (1 - this.player.squashY) * Math.min(1, dt * 11);
 
       // Vertical jump physics
       if (this.player.isJumping) {
@@ -583,7 +591,8 @@
       const depthT = (s - sHorizon) / (sPlayer - sHorizon);
       const scale = Math.max(0.06, 0.12 + 0.88 * depthT);
       const screenY = this.horizonY + (this.playerGroundY - this.horizonY) * depthT - y * this.unitHeightPx * scale;
-      const screenX = this.width * 0.5 + lane * CFG.LANE_WORLD_STEP * (this.roadHalfWidthAtPlayer / 0.48) * scale;
+      const camShift = this.player ? this.player.cameraLane * (0.35 + 0.65 * Math.max(0, depthT)) : 0;
+      const screenX = this.width * 0.5 + (lane - camShift) * CFG.LANE_WORLD_STEP * (this.roadHalfWidthAtPlayer / 0.48) * scale;
 
       return { x: screenX, y: screenY, scale, depthT };
     }
@@ -603,21 +612,29 @@
       const backdrop = LanternRun.Assets.getBackdrop(w, h, this.horizonY);
       ctx.drawImage(backdrop, 0, 0, w, h);
 
-      // 2. Perspective 3-Lane Road
+      // 2. Perspective 3-Lane Road & Sidewalk Promenade
       this._renderRoad(ctx);
 
-      // 3. Depth-sorted entities + runner
+      // 3. Depth-sorted entities + atmospheric horizon mist + runner
       const playerZ = CFG.PLAYER_Z;
       this.activeEntities.sort((a, b) => b.z - a.z);
 
+      let mistDrawn = false;
       let playerDrawn = false;
       for (let i = 0; i < this.activeEntities.length; i++) {
         const e = this.activeEntities[i];
+        if (!mistDrawn && e.z < 0.76) {
+          this._renderHorizonMist(ctx);
+          mistDrawn = true;
+        }
         if (!playerDrawn && e.z < playerZ) {
           this._renderRunner(ctx);
           playerDrawn = true;
         }
         this._renderEntity(ctx, e);
+      }
+      if (!mistDrawn) {
+        this._renderHorizonMist(ctx);
       }
       if (!playerDrawn) {
         this._renderRunner(ctx);
@@ -635,17 +652,52 @@
       ctx.restore();
     }
 
+    _renderHorizonMist(ctx) {
+      const mistH = this.height * 0.21;
+      const mist = ctx.createLinearGradient(0, this.horizonY - 14, 0, this.horizonY + mistH);
+      mist.addColorStop(0, 'rgba(210, 102, 128, 0.56)');
+      mist.addColorStop(0.28, 'rgba(138, 62, 118, 0.34)');
+      mist.addColorStop(0.68, 'rgba(54, 24, 82, 0.14)');
+      mist.addColorStop(1, 'rgba(32, 14, 56, 0)');
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, this.horizonY - 14, this.width, mistH + 14);
+    }
+
     _renderRoad(ctx) {
+      // Sidewalk promenade stone bands flanking the road (eliminates empty void)
+      const sideBands = 10;
+      const sideStep = 1 / sideBands;
+      const sideOffset = this.roadScroll % sideStep;
+      for (let i = 0; i <= sideBands; i++) {
+        const z1 = i * sideStep - sideOffset;
+        const z2 = z1 + sideStep * 0.5;
+        if (z2 <= 0 || z1 >= 1) continue;
+        const cz1 = Math.max(0, z1);
+        const cz2 = Math.min(1, z2);
+        const aL = this.project(-5.5, 0, cz2);
+        const aR = this.project(5.5, 0, cz2);
+        const bL = this.project(-5.5, 0, cz1);
+        const bR = this.project(5.5, 0, cz1);
+        ctx.fillStyle = 'rgba(255, 196, 130, 0.04)';
+        ctx.beginPath();
+        ctx.moveTo(aL.x, aL.y);
+        ctx.lineTo(aR.x, aR.y);
+        ctx.lineTo(bR.x, bR.y);
+        ctx.lineTo(bL.x, bL.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
       const pTopL = this.project(-1.55, 0, 1.0);
       const pTopR = this.project(1.55, 0, 1.0);
       const pBotL = this.project(-1.55, 0, -0.02);
       const pBotR = this.project(1.55, 0, -0.02);
 
-      // Road bed
+      // Road bed with warm center lantern glow
       const roadGrad = ctx.createLinearGradient(0, this.horizonY, 0, this.height);
-      roadGrad.addColorStop(0, '#462666');
-      roadGrad.addColorStop(0.5, '#592e75');
-      roadGrad.addColorStop(1, '#3b1c54');
+      roadGrad.addColorStop(0, '#5a3173');
+      roadGrad.addColorStop(0.45, '#592e75');
+      roadGrad.addColorStop(1, '#371950');
 
       ctx.fillStyle = roadGrad;
       ctx.beginPath();
@@ -722,7 +774,16 @@
       const groundP = this.project(e.lane, 0, e.z);
       if (p.scale <= 0.05) return;
 
-      const fade = e.z > 0.88 ? Math.max(0, (1.02 - e.z) / 0.14) : 1;
+      // Smoothstep fade-in from opacity 0 at horizon + soft fade-out at camera edge
+      let fade = 1;
+      if (e.z > 0.76) {
+        const t = Math.max(0, Math.min(1, (1.04 - e.z) / 0.28));
+        fade = t * t * (3 - 2 * t);
+      } else if (e.z < 0.04) {
+        fade = Math.max(0, (e.z + 0.03) / 0.07);
+      }
+      if (fade <= 0.01) return;
+
       ctx.save();
       ctx.globalAlpha = fade;
 
@@ -811,11 +872,12 @@
       ctx.ellipse(pGround.x, pGround.y + 4, 28 * s * shadowScale, 9 * s * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const lean = (this.player.targetLane - this.player.laneX) * 0.22;
+      const lean = Math.max(-0.26, Math.min(0.26, this.player.laneVel * 0.042));
+      const sideHop = this.player.isJumping || this.player.isSliding ? 0 : Math.min(8 * s, Math.abs(this.player.laneVel) * 1.15 * s);
       const runBob = this.player.isJumping || this.player.isSliding ? 0 : Math.abs(Math.sin(this.player.runPhase)) * 5 * s;
 
       ctx.save();
-      ctx.translate(pBody.x, pBody.y - runBob);
+      ctx.translate(pBody.x, pBody.y - runBob - sideHop);
       ctx.rotate(lean);
       ctx.scale(this.player.squashX, this.player.squashY);
 
@@ -882,13 +944,14 @@
       ctx.arc(0, -68 * s, 14.5 * s, 0, Math.PI * 2);
       ctx.fill();
 
-      // Trailing scarf tail waving in wind
+      // Trailing scarf tail waving in wind & reacting smoothly to lateral turns
       const wave = Math.sin(this.elapsed * 14) * 6 * s;
+      const turnWhip = -this.player.laneVel * 2.8 * s;
       ctx.fillStyle = '#c4193b';
       ctx.beginPath();
       ctx.moveTo(-6 * s, -62 * s);
-      ctx.quadraticCurveTo(-24 * s, -58 * s + wave, -32 * s, -48 * s + wave * 0.8);
-      ctx.quadraticCurveTo(-22 * s, -45 * s + wave * 0.4, -2 * s, -55 * s);
+      ctx.quadraticCurveTo(-24 * s + turnWhip * 0.5, -58 * s + wave, -34 * s + turnWhip, -48 * s + wave * 0.8);
+      ctx.quadraticCurveTo(-22 * s + turnWhip * 0.4, -45 * s + wave * 0.4, -2 * s, -55 * s);
       ctx.closePath();
       ctx.fill();
 
