@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1033">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Collect Lanterns — Endless Runner</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <div id="game-stage" class="game-stage">
+      <canvas id="game-canvas" aria-label="Collect Lanterns game canvas"></canvas>
+
+      <!-- Tactile damage / booster screen-edge vignette -->
+      <div id="screen-fx" class="screen-fx" aria-hidden="true"></div>
+
+      <!-- Top HUD -->
+      <header id="hud" class="hud hidden" aria-live="polite">
+        <div class="hud-top-row">
+          <div class="hud-controls">
+            <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="5" width="4" height="14" rx="1.5"></rect>
+                <rect x="14" y="5" width="4" height="14" rx="1.5"></rect>
+              </svg>
+            </button>
+            <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound">
+              <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+              <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+              </svg>
+            </button>
+          </div>
+
+          <div class="title-ribbon">
+            <span class="ribbon-sparkle" aria-hidden="true">✦</span>
+            <span class="ribbon-text">Collect Lanterns</span>
+            <span class="ribbon-sparkle" aria-hidden="true">✦</span>
+          </div>
+
+          <div id="lives-pill" class="lives-pill" aria-label="Lives remaining">
+            <span class="heart active" data-heart="0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </span>
+            <span class="heart active" data-heart="1" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </span>
+            <span class="heart active" data-heart="2" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </span>
+          </div>
+        </div>
+
+        <div class="hud-stats-row">
+          <div id="pill-lanterns" class="stat-pill">
+            <div class="stat-icon stat-icon-lantern" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22">
+                <path d="M12 2v2M9 4h6l1 3H8l1-3zm-2 3h10l1.5 5-1.5 6H7l-1.5-6L7 7zm2 11h6l-1 3h-4l-1-3z" fill="#ffd86b" stroke="#8a3b00" stroke-width="1.2" stroke-linejoin="round"/>
+                <rect x="9.5" y="9" width="5" height="6.5" rx="1.5" fill="#fff6c7"/>
+              </svg>
+            </div>
+            <div class="stat-copy">
+              <span class="stat-label">Lanterns</span>
+              <span id="hud-lanterns" class="stat-value">0</span>
+            </div>
+          </div>
+
+          <div id="pill-score" class="stat-pill stat-pill-accent">
+            <div class="stat-icon stat-icon-star" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22">
+                <path d="M12 2.5l2.85 5.78 6.38.93-4.61 4.5 1.09 6.35L12 17.06l-5.71 3 1.09-6.35-4.61-4.5 6.38-.93L12 2.5z" fill="#ffdf6d" stroke="#8c4700" stroke-width="1.2" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="stat-copy">
+              <span class="stat-label">Score</span>
+              <span id="hud-score" class="stat-value">0</span>
+            </div>
+          </div>
+
+          <div id="pill-time" class="stat-pill stat-pill-light">
+            <div class="stat-icon stat-icon-clock" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#6c2a0c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="13" r="8"></circle>
+                <polyline points="12 9 12 13 14.8 14.5"></polyline>
+                <line x1="9" y1="2.5" x2="15" y2="2.5"></line>
+              </svg>
+            </div>
+            <div class="stat-copy">
+              <span class="stat-label">Time</span>
+              <span id="hud-time" class="stat-value">00:00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Boosters Container -->
+        <div id="booster-bar" class="booster-bar" aria-live="polite"></div>
+      </header>
+
+      <!-- Bottom Swipe Hint (auto-hides after first action) -->
+      <div id="swipe-hint" class="swipe-hint hidden" aria-hidden="true">
+        <div class="hint-badge">i</div>
+        <p class="hint-text">Swipe Left, Right, Up or Down to dodge obstacles &amp; collect lanterns!</p>
+        <div class="hint-arrows">
+          <span class="arrow-up">▲</span>
+          <div class="arrow-mid">
+            <span>◀</span>
+            <span class="hand-dot"></span>
+            <span>▶</span>
+          </div>
+          <span class="arrow-down">▼</span>
+        </div>
+      </div>
+
+      <!-- Start Screen Overlay -->
+      <section id="overlay-start" class="overlay active" aria-labelledby="start-title">
+        <div class="modal-card">
+          <div class="modal-lantern-emblem" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="56" height="56">
+              <defs>
+                <radialGradient id="emblemGlow" cx="50%" cy="52%" r="50%">
+                  <stop offset="0%" stop-color="#fff8c9"/>
+                  <stop offset="55%" stop-color="#ffb830"/>
+                  <stop offset="100%" stop-color="#ff6b00" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
+              <circle cx="32" cy="34" r="28" fill="url(#emblemGlow)"/>
+              <path d="M32 6v6M23 12h18l3 7H20l3-7zm-5 7h28l4 14-5 16H23l-5-16 4-14zm6 30h16l-3 7H27l-3-7z" fill="#ffcf54" stroke="#6d2500" stroke-width="2.2" stroke-linejoin="round"/>
+              <rect x="26" y="23" width="12" height="19" rx="3" fill="#fff9d6"/>
+            </svg>
+          </div>
+          <h1 id="start-title" class="modal-title">Collect Lanterns</h1>
+          <p class="modal-subtitle">Dash through the twilight bazaar, dodge obstacles, grab boosters, and light up the night.</p>
+
+          <div class="best-strip">
+            <div class="best-item">
+              <span class="best-label">Best Score</span>
+              <span id="start-best-score" class="best-value">0</span>
+            </div>
+            <div class="best-divider"></div>
+            <div class="best-item">
+              <span class="best-label">Best Lanterns</span>
+              <span id="start-best-lanterns" class="best-value">0</span>
+            </div>
+          </div>
+
+          <div class="legend-grid">
+            <div class="legend-chip chip-jump">
+              <span class="chip-dot"></span>
+              <span><strong>High Jump</strong> — Leap tall crates</span>
+            </div>
+            <div class="legend-chip chip-speed">
+              <span class="chip-dot"></span>
+              <span><strong>Speed Run</strong> — 2× Score &amp; Smash</span>
+            </div>
+            <div class="legend-chip chip-shield">
+              <span class="chip-dot"></span>
+              <span><strong>Shield Run</strong> — Blocks 1 Hit</span>
+            </div>
+          </div>
+
+          <p class="controls-note">3 Hits = Game Over &bull; Swipe / Arrow Keys / WASD</p>
+
+          <button id="btn-start" class="cta-btn" type="button">
+            <span>Start Running</span>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="overlay-pause" class="overlay" aria-labelledby="pause-title" aria-hidden="true">
+        <div class="modal-card modal-compact">
+          <h2 id="pause-title" class="modal-title">Paused</h2>
+          <p class="modal-subtitle">Catch your breath — the bazaar awaits.</p>
+          <div class="modal-actions">
+            <button id="btn-resume" class="cta-btn" type="button">Resume Run</button>
+            <button id="btn-restart-pause" class="secondary-btn" type="button">Restart</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="overlay-gameover" class="overlay" aria-labelledby="gameover-title" aria-hidden="true">
+        <div class="modal-card">
+          <div id="new-record-badge" class="new-record hidden">New High Score!</div>
+          <h2 id="gameover-title" class="modal-title">Run Complete!</h2>
+          <p class="modal-subtitle">You took 3 obstacle hits in the bazaar.</p>
+
+          <div class="summary-grid">
+            <div class="summary-card summary-primary">
+              <span class="summary-label">Final Score</span>
+              <span id="final-score" class="summary-value">0</span>
+            </div>
+            <div class="summary-card">
+              <span class="summary-label">Lanterns</span>
+              <span id="final-lanterns" class="summary-value">0</span>
+            </div>
+            <div class="summary-card">
+              <span class="summary-label">Time Survived</span>
+              <span id="final-time" class="summary-value">00:00</span>
+            </div>
+            <div class="summary-card">
+              <span class="summary-label">Best Score</span>
+              <span id="final-best" class="summary-value">0</span>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-retry" class="cta-btn" type="button">
+              <span>Run Again</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </button>
+            <button id="btn-menu" class="secondary-btn" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/input.js"></script>
+  <script defer src="js/assets.js"></script>
+  <script defer src="js/spawner.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>

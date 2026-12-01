@@ -1,0 +1,973 @@
+(function (global) {
+  'use strict';
+
+  const LanternRun = (global.LanternRun = global.LanternRun || {});
+  const CFG = LanternRun.CONFIG;
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  class GameEngine {
+    constructor(canvas, callbacks) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d', { alpha: false });
+      this.callbacks = callbacks || {};
+
+      this.spawner = new LanternRun.PatternSpawner(this);
+      this.entityPool = [];
+      this.activeEntities = [];
+      this.particlePool = [];
+      this.activeParticles = [];
+      this.popupPool = [];
+      this.activePopups = [];
+
+      this.width = 390;
+      this.height = 844;
+      this.dpr = 1;
+
+      this.state = 'MENU'; // MENU | PLAYING | PAUSED | GAME_OVER
+      this.rafId = null;
+      this.lastTime = 0;
+
+      this._initPools();
+      this._resetRunState();
+      this.resize();
+    }
+
+    _initPools() {
+      for (let i = 0; i < 90; i++) {
+        this.entityPool.push({ active: false, kind: '', type: '', lane: 0, y: 0, z: 0, hit: false });
+      }
+      for (let i = 0; i < 120; i++) {
+        this.particlePool.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, size: 4, life: 0, maxLife: 0.4, color: '#fff' });
+      }
+      for (let i = 0; i < 18; i++) {
+        this.popupPool.push({ active: false, text: '', x: 0, y: 0, vy: -50, life: 0, maxLife: 0.75, color: '#ffe57f' });
+      }
+    }
+
+    _resetRunState() {
+      // Return all active pooled objects
+      while (this.activeEntities.length) {
+        const e = this.activeEntities.pop();
+        e.active = false;
+        this.entityPool.push(e);
+      }
+      while (this.activeParticles.length) {
+        const p = this.activeParticles.pop();
+        p.active = false;
+        this.particlePool.push(p);
+      }
+      while (this.activePopups.length) {
+        const u = this.activePopups.pop();
+        u.active = false;
+        this.popupPool.push(u);
+      }
+
+      this.elapsed = 0;
+      this.roadScroll = 0;
+      this.lives = CFG.MAX_LIVES;
+      this.lanterns = 0;
+      this.timeScore = 0;
+      this.bonusScore = 0;
+      this.score = 0;
+      this.lanternStreak = 0;
+      this.streakTimer = 0;
+
+      this.shakeTimer = 0;
+      this.shakeIntensity = 0;
+      this.invincibleTimer = 0;
+      this.dustTimer = 0;
+
+      this.player = {
+        targetLane: 0,
+        laneX: 0,
+        y: 0,
+        vy: 0,
+        isJumping: false,
+        isSliding: false,
+        slideTimer: 0,
+        runPhase: 0,
+        squashY: 1,
+        squashX: 1
+      };
+
+      this.boosters = {
+        jump: 0,
+        speed: 0,
+        shield: 0
+      };
+
+      this.bufferedAction = null;
+      this.bufferTimer = 0;
+
+      this.spawner.reset();
+      // Pre-populate side bazaar props so the street looks full immediately
+      for (let z = 0.28; z <= 0.96; z += 0.22) {
+        this.spawnEntity({ kind: 'prop', type: 'prop_stall', lane: -2.25, y: 0, z });
+        this.spawnEntity({ kind: 'prop', type: 'prop_cart', lane: 2.25, y: 0, z: z + 0.1 });
+      }
+    }
+
+    resize() {
+      const rect = this.canvas.parentElement.getBoundingClientRect();
+      this.dpr = Math.min(global.devicePixelRatio || 1, 2);
+      this.width = Math.max(280, Math.round(rect.width));
+      this.height = Math.max(400, Math.round(rect.height));
+
+      this.canvas.width = Math.round(this.width * this.dpr);
+      this.canvas.height = Math.round(this.height * this.dpr);
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+      this.horizonY = this.height * CFG.HORIZON_RATIO;
+      this.playerGroundY = this.height * 0.82;
+      this.roadHalfWidthAtPlayer = Math.min(this.width * 0.37, 175);
+      this.unitHeightPx = this.height * 0.135;
+
+      if (this.state !== 'PLAYING') {
+        this.render();
+      }
+    }
+
+    startLoop() {
+      if (this.rafId !== null) return;
+      this.lastTime = performance.now();
+      const tick = (now) => {
+        const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+        this.lastTime = now;
+
+        if (this.state === 'PLAYING') {
+          this.update(dt);
+        } else if (this.state === 'MENU') {
+          this.roadScroll = (this.roadScroll + dt * 0.18) % 1;
+          this.player.runPhase += dt * 7;
+        }
+
+        this.render();
+        this.rafId = global.requestAnimationFrame(tick);
+      };
+      this.rafId = global.requestAnimationFrame(tick);
+    }
+
+    startGame() {
+      this._resetRunState();
+      this.state = 'PLAYING';
+      this.startLoop();
+      this._emitHud(true);
+    }
+
+    pauseGame() {
+      if (this.state !== 'PLAYING') return;
+      this.state = 'PAUSED';
+    }
+
+    resumeGame() {
+      if (this.state !== 'PAUSED') return;
+      this.state = 'PLAYING';
+      this.lastTime = performance.now();
+    }
+
+    returnToMenu() {
+      this._resetRunState();
+      this.state = 'MENU';
+      this.startLoop();
+    }
+
+    spawnEntity(data) {
+      const entity = this.entityPool.length ? this.entityPool.pop() : {};
+      entity.active = true;
+      entity.kind = data.kind;
+      entity.type = data.type;
+      entity.lane = data.lane;
+      entity.y = data.y || 0;
+      entity.z = data.z;
+      entity.hit = false;
+      this.activeEntities.push(entity);
+    }
+
+    spawnParticle(x, y, vx, vy, size, life, color) {
+      const p = this.particlePool.length ? this.particlePool.pop() : {};
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      p.vx = vx;
+      p.vy = vy;
+      p.size = size;
+      p.life = life;
+      p.maxLife = life;
+      p.color = color;
+      this.activeParticles.push(p);
+    }
+
+    spawnPopup(text, x, y, color = '#ffe57f') {
+      const u = this.popupPool.length ? this.popupPool.pop() : {};
+      u.active = true;
+      u.text = text;
+      u.x = x;
+      u.y = y;
+      u.vy = -56;
+      u.life = 0.78;
+      u.maxLife = 0.78;
+      u.color = color;
+      this.activePopups.push(u);
+    }
+
+    handleAction(action) {
+      if (this.state !== 'PLAYING') return;
+
+      if (action === 'left') {
+        if (this.player.targetLane > -1) {
+          this.player.targetLane -= 1;
+          LanternRun.Audio.playSwipe();
+        }
+        return;
+      }
+
+      if (action === 'right') {
+        if (this.player.targetLane < 1) {
+          this.player.targetLane += 1;
+          LanternRun.Audio.playSwipe();
+        }
+        return;
+      }
+
+      if (action === 'up') {
+        if (!this.player.isJumping) {
+          this._triggerJump();
+        } else {
+          this.bufferedAction = 'up';
+          this.bufferTimer = CFG.INPUT_BUFFER_SEC;
+        }
+        return;
+      }
+
+      if (action === 'down') {
+        if (this.player.isJumping) {
+          // Fast-fall slam into immediate slide
+          this.player.vy = -12.5;
+          this.bufferedAction = 'down';
+          this.bufferTimer = CFG.INPUT_BUFFER_SEC * 1.4;
+        } else if (!this.player.isSliding) {
+          this._triggerSlide();
+        }
+      }
+    }
+
+    _triggerJump() {
+      const high = this.boosters.jump > 0;
+      this.player.isSliding = false;
+      this.player.slideTimer = 0;
+      this.player.isJumping = true;
+      this.player.vy = high ? CFG.HIGH_JUMP_VELOCITY : CFG.JUMP_VELOCITY;
+      this.player.squashY = 1.24;
+      this.player.squashX = 0.84;
+      LanternRun.Audio.playJump(high);
+    }
+
+    _triggerSlide() {
+      this.player.isSliding = true;
+      this.player.slideTimer = CFG.SLIDE_DURATION_SEC;
+      this.player.squashY = 0.62;
+      this.player.squashX = 1.22;
+      LanternRun.Audio.playSlide();
+    }
+
+    update(dt) {
+      this.elapsed += dt;
+
+      // Boosters countdown
+      let speedBoostActive = false;
+      for (const key of ['jump', 'speed', 'shield']) {
+        if (this.boosters[key] > 0) {
+          this.boosters[key] = Math.max(0, this.boosters[key] - dt);
+        }
+      }
+      speedBoostActive = this.boosters.speed > 0;
+
+      // Forward speed ramp
+      const baseForward = CFG.BASE_SPEED + Math.min(CFG.MAX_BONUS_SPEED, this.elapsed * CFG.SPEED_ACCEL_PER_SEC);
+      const currentSpeed = speedBoostActive ? baseForward * CFG.SPEED_BOOSTER_MULT : baseForward;
+      this.roadScroll = (this.roadScroll + dt * currentSpeed) % 1;
+
+      if (this.invincibleTimer > 0) this.invincibleTimer = Math.max(0, this.invincibleTimer - dt);
+      if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      if (this.streakTimer > 0) {
+        this.streakTimer -= dt;
+        if (this.streakTimer <= 0) this.lanternStreak = 0;
+      }
+
+      // Player horizontal lane lerp
+      const dxLane = this.player.targetLane - this.player.laneX;
+      this.player.laneX += dxLane * Math.min(1, dt * CFG.LANE_LERP_SPEED);
+
+      // Squash & stretch recovery
+      this.player.squashX += (1 - this.player.squashX) * Math.min(1, dt * 14);
+      this.player.squashY += (1 - this.player.squashY) * Math.min(1, dt * 14);
+
+      // Vertical jump physics
+      if (this.player.isJumping) {
+        this.player.y += this.player.vy * dt;
+        this.player.vy -= CFG.GRAVITY * dt;
+        if (this.player.y <= 0) {
+          this.player.y = 0;
+          this.player.vy = 0;
+          this.player.isJumping = false;
+          this.player.squashY = 0.78;
+          this.player.squashX = 1.18;
+          const pPos = this.project(this.player.laneX, 0, CFG.PLAYER_Z);
+          for (let i = 0; i < 6; i++) {
+            this.spawnParticle(
+              pPos.x + (Math.random() - 0.5) * 26,
+              pPos.y,
+              (Math.random() - 0.5) * 90,
+              -20 - Math.random() * 45,
+              4 + Math.random() * 4,
+              0.32,
+              'rgba(255, 224, 165, 0.75)'
+            );
+          }
+        }
+      }
+
+      // Slide timer
+      if (this.player.isSliding) {
+        this.player.slideTimer -= dt;
+        if (this.player.slideTimer <= 0) {
+          this.player.isSliding = false;
+        }
+      }
+
+      // Input buffer execution right upon landing
+      if (this.bufferTimer > 0) {
+        this.bufferTimer -= dt;
+        if (!this.player.isJumping && this.bufferedAction) {
+          const act = this.bufferedAction;
+          this.bufferedAction = null;
+          this.bufferTimer = 0;
+          if (act === 'up') this._triggerJump();
+          else if (act === 'down') this._triggerSlide();
+        }
+        if (this.bufferTimer <= 0) this.bufferedAction = null;
+      }
+
+      // Running cycle & footstep dust
+      this.player.runPhase += dt * (11.5 + currentSpeed * 6.5);
+      this.dustTimer -= dt;
+      if (!this.player.isJumping && this.dustTimer <= 0) {
+        this.dustTimer = speedBoostActive ? 0.045 : 0.085;
+        const pPos = this.project(this.player.laneX, 0, CFG.PLAYER_Z);
+        this.spawnParticle(
+          pPos.x + (Math.random() - 0.5) * 18,
+          pPos.y - 2,
+          (Math.random() - 0.5) * 32,
+          -14 - Math.random() * 24,
+          speedBoostActive ? 5.5 : 4,
+          0.32,
+          speedBoostActive ? 'rgba(56, 226, 255, 0.72)' : 'rgba(255, 225, 175, 0.55)'
+        );
+      }
+
+      // Continuous survival score
+      const scoreMult = speedBoostActive ? 2 : 1;
+      this.timeScore += CFG.SCORE_PER_SECOND * scoreMult * dt;
+      this.score = Math.floor(this.timeScore + this.bonusScore);
+
+      // Spawn new waves
+      this.spawner.update(dt, currentSpeed, this.elapsed);
+
+      // Update & collide entities
+      this._updateEntities(dt, currentSpeed, speedBoostActive);
+      this._updateParticles(dt);
+      this._updatePopups(dt);
+
+      this._emitHud(false);
+    }
+
+    _updateEntities(dt, currentSpeed, speedBoostActive) {
+      for (let i = this.activeEntities.length - 1; i >= 0; i--) {
+        const e = this.activeEntities[i];
+        e.z -= currentSpeed * dt;
+
+        // Speed Run magnetizes nearby lanterns smoothly toward runner's lane
+        if (speedBoostActive && e.kind === 'lantern' && !e.hit && e.z < CFG.PLAYER_Z + CFG.LANTERN_MAGNET_RANGE_Z && e.z > CFG.PLAYER_Z - 0.03) {
+          e.lane += (this.player.laneX - e.lane) * Math.min(1, dt * 14);
+          e.y += (this.player.y + 0.25 - e.y) * Math.min(1, dt * 12);
+        }
+
+        if (!e.hit && e.kind !== 'prop') {
+          this._checkCollision(e, speedBoostActive);
+        }
+
+        if (e.z < -0.04 || e.hit) {
+          e.active = false;
+          this.activeEntities.splice(i, 1);
+          this.entityPool.push(e);
+        }
+      }
+    }
+
+    _checkCollision(e, speedBoostActive) {
+      const dz = Math.abs(e.z - CFG.PLAYER_Z);
+      const dl = Math.abs(e.lane - this.player.laneX);
+
+      if (e.kind === 'lantern' || e.kind === 'booster') {
+        if (dz < CFG.COLLECT_DEPTH_WINDOW && dl < CFG.LANE_COLLECT_TOLERANCE) {
+          const dy = Math.abs(e.y - (this.player.y + (this.player.isSliding ? 0.1 : 0.3)));
+          if (dy < 0.72) {
+            e.hit = true;
+            const pos = this.project(e.lane, e.y, CFG.PLAYER_Z);
+
+            if (e.kind === 'lantern') {
+              this.lanterns += 1;
+              this.lanternStreak += 1;
+              this.streakTimer = 1.6;
+              const pts = CFG.LANTERN_POINTS * (speedBoostActive ? 2 : 1);
+              this.bonusScore += pts;
+              this.score = Math.floor(this.timeScore + this.bonusScore);
+              LanternRun.Audio.playLantern(this.lanternStreak);
+              this.spawnPopup(`+${pts}`, pos.x, pos.y - 36, '#ffe57f');
+              for (let k = 0; k < 8; k++) {
+                const ang = (Math.PI * 2 * k) / 8;
+                this.spawnParticle(pos.x, pos.y - 16, Math.cos(ang) * 95, Math.sin(ang) * 95, 4.5, 0.35, '#ffd54f');
+              }
+              if (this.callbacks.onLantern) this.callbacks.onLantern();
+            } else {
+              const cfg = CFG.BOOSTERS[e.type];
+              this.boosters[e.type] = cfg.duration;
+              LanternRun.Audio.playBooster();
+              this.spawnPopup(cfg.label.toUpperCase() + '!', pos.x, pos.y - 46, cfg.color);
+              for (let k = 0; k < 14; k++) {
+                const ang = (Math.PI * 2 * k) / 14;
+                this.spawnParticle(pos.x, pos.y - 18, Math.cos(ang) * 130, Math.sin(ang) * 130, 5, 0.42, cfg.color);
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      if (e.kind === 'obstacle') {
+        if (dz < CFG.HIT_DEPTH_WINDOW && dl < CFG.LANE_HIT_TOLERANCE) {
+          let collided = false;
+          if (e.type === 'barrier') {
+            collided = this.player.y < CFG.BARRIER_CLEAR_Y;
+          } else if (e.type === 'crates') {
+            collided = this.player.y < CFG.CRATE_CLEAR_Y;
+          } else if (e.type === 'banner') {
+            // Sliding clears overhead banners; normal running or jumping hits them
+            collided = !this.player.isSliding && this.player.y < 1.35;
+          }
+
+          if (!collided) return;
+          e.hit = true;
+          const pos = this.project(e.lane, 0.3, CFG.PLAYER_Z);
+
+          if (speedBoostActive) {
+            this.bonusScore += CFG.SMASH_POINTS;
+            this.score = Math.floor(this.timeScore + this.bonusScore);
+            this.shakeTimer = 0.16;
+            this.shakeIntensity = 4;
+            LanternRun.Audio.playSmash();
+            this.spawnPopup(`SMASH +${CFG.SMASH_POINTS}`, pos.x, pos.y - 48, '#38e2ff');
+            for (let k = 0; k < 14; k++) {
+              this.spawnParticle(pos.x, pos.y, (Math.random() - 0.5) * 240, -60 - Math.random() * 140, 5.5, 0.45, '#f59e0b');
+            }
+            return;
+          }
+
+          if (this.boosters.shield > 0) {
+            this.boosters.shield = 0;
+            this.invincibleTimer = 0.85;
+            this.shakeTimer = 0.22;
+            this.shakeIntensity = 6;
+            LanternRun.Audio.playShieldBreak();
+            this.spawnPopup('SHIELD SAVED!', pos.x, pos.y - 52, '#34f5c5');
+            for (let k = 0; k < 18; k++) {
+              const ang = (Math.PI * 2 * k) / 18;
+              this.spawnParticle(pos.x, pos.y - 18, Math.cos(ang) * 160, Math.sin(ang) * 160, 5, 0.45, '#34f5c5');
+            }
+            if (this.callbacks.onShieldSave) this.callbacks.onShieldSave();
+            return;
+          }
+
+          if (this.invincibleTimer > 0) return;
+
+          // Deduct 1 life; 3rd hit triggers Game Over
+          this.lives -= 1;
+          this.invincibleTimer = CFG.HIT_INVINCIBLE_SEC;
+          this.shakeTimer = 0.32;
+          this.shakeIntensity = 9;
+          LanternRun.Audio.playHit();
+          this.spawnPopup('-1 LIFE', pos.x, pos.y - 46, '#ff4769');
+          for (let k = 0; k < 14; k++) {
+            this.spawnParticle(pos.x, pos.y - 10, (Math.random() - 0.5) * 200, -40 - Math.random() * 130, 5, 0.42, '#ff4769');
+          }
+
+          if (this.callbacks.onHit) this.callbacks.onHit(this.lives);
+
+          if (this.lives <= 0) {
+            this.state = 'GAME_OVER';
+            LanternRun.Audio.playGameOver();
+            this._emitHud(true);
+            if (this.callbacks.onGameOver) {
+              this.callbacks.onGameOver({
+                score: this.score,
+                lanterns: this.lanterns,
+                elapsed: this.elapsed
+              });
+            }
+          }
+        }
+      }
+    }
+
+    _updateParticles(dt) {
+      for (let i = this.activeParticles.length - 1; i >= 0; i--) {
+        const p = this.activeParticles[i];
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 220 * dt;
+        if (p.life <= 0) {
+          p.active = false;
+          this.activeParticles.splice(i, 1);
+          this.particlePool.push(p);
+        }
+      }
+    }
+
+    _updatePopups(dt) {
+      for (let i = this.activePopups.length - 1; i >= 0; i--) {
+        const u = this.activePopups[i];
+        u.life -= dt;
+        u.y += u.vy * dt;
+        if (u.life <= 0) {
+          u.active = false;
+          this.activePopups.splice(i, 1);
+          this.popupPool.push(u);
+        }
+      }
+    }
+
+    _emitHud(force) {
+      if (!this.callbacks.onHudUpdate) return;
+      this.callbacks.onHudUpdate({
+        score: this.score,
+        lanterns: this.lanterns,
+        elapsed: this.elapsed,
+        lives: this.lives,
+        boosters: this.boosters,
+        force
+      });
+    }
+
+    // 2.5D Perspective Projection
+    project(lane, y, z) {
+      const fov = CFG.FOV_SCALE;
+      const sHorizon = fov / (1 + fov);
+      const sPlayer = fov / (CFG.PLAYER_Z + fov);
+      const s = fov / (Math.max(-0.08, z) + fov);
+
+      const depthT = (s - sHorizon) / (sPlayer - sHorizon);
+      const scale = Math.max(0.06, 0.12 + 0.88 * depthT);
+      const screenY = this.horizonY + (this.playerGroundY - this.horizonY) * depthT - y * this.unitHeightPx * scale;
+      const screenX = this.width * 0.5 + lane * CFG.LANE_WORLD_STEP * (this.roadHalfWidthAtPlayer / 0.48) * scale;
+
+      return { x: screenX, y: screenY, scale, depthT };
+    }
+
+    render() {
+      const ctx = this.ctx;
+      const w = this.width;
+      const h = this.height;
+
+      ctx.save();
+      if (this.shakeTimer > 0) {
+        const mag = this.shakeIntensity * (this.shakeTimer / 0.32);
+        ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+      }
+
+      // 1. Pre-rendered twilight sky & distant waterfront backdrop
+      const backdrop = LanternRun.Assets.getBackdrop(w, h, this.horizonY);
+      ctx.drawImage(backdrop, 0, 0, w, h);
+
+      // 2. Perspective 3-Lane Road
+      this._renderRoad(ctx);
+
+      // 3. Depth-sorted entities + runner
+      const playerZ = CFG.PLAYER_Z;
+      this.activeEntities.sort((a, b) => b.z - a.z);
+
+      let playerDrawn = false;
+      for (let i = 0; i < this.activeEntities.length; i++) {
+        const e = this.activeEntities[i];
+        if (!playerDrawn && e.z < playerZ) {
+          this._renderRunner(ctx);
+          playerDrawn = true;
+        }
+        this._renderEntity(ctx, e);
+      }
+      if (!playerDrawn) {
+        this._renderRunner(ctx);
+      }
+
+      // 4. Particles & Floating Score Popups
+      this._renderParticles(ctx);
+      this._renderPopups(ctx);
+
+      // 5. Speed Run edge streaks
+      if (this.boosters.speed > 0 && this.state === 'PLAYING') {
+        this._renderSpeedLines(ctx);
+      }
+
+      ctx.restore();
+    }
+
+    _renderRoad(ctx) {
+      const pTopL = this.project(-1.55, 0, 1.0);
+      const pTopR = this.project(1.55, 0, 1.0);
+      const pBotL = this.project(-1.55, 0, -0.02);
+      const pBotR = this.project(1.55, 0, -0.02);
+
+      // Road bed
+      const roadGrad = ctx.createLinearGradient(0, this.horizonY, 0, this.height);
+      roadGrad.addColorStop(0, '#462666');
+      roadGrad.addColorStop(0.5, '#592e75');
+      roadGrad.addColorStop(1, '#3b1c54');
+
+      ctx.fillStyle = roadGrad;
+      ctx.beginPath();
+      ctx.moveTo(pTopL.x, pTopL.y);
+      ctx.lineTo(pTopR.x, pTopR.y);
+      ctx.lineTo(pBotR.x, pBotR.y);
+      ctx.lineTo(pBotL.x, pBotL.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle alternating cobblestone bands (locked to world Z speed)
+      const bands = 10;
+      const bandStep = 1 / bands;
+      const bandOffset = this.roadScroll % bandStep;
+      for (let i = 0; i <= bands; i++) {
+        const z1 = i * bandStep - bandOffset;
+        const z2 = z1 + bandStep * 0.48;
+        if (z2 <= 0 || z1 >= 1) continue;
+        const cz1 = Math.max(0, z1);
+        const cz2 = Math.min(1, z2);
+        const aL = this.project(-1.5, 0, cz2);
+        const aR = this.project(1.5, 0, cz2);
+        const bL = this.project(-1.5, 0, cz1);
+        const bR = this.project(1.5, 0, cz1);
+        ctx.fillStyle = 'rgba(255, 220, 165, 0.045)';
+        ctx.beginPath();
+        ctx.moveTo(aL.x, aL.y);
+        ctx.lineTo(aR.x, aR.y);
+        ctx.lineTo(bR.x, bR.y);
+        ctx.lineTo(bL.x, bL.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Glowing golden outer curbs
+      [-1.53, 1.53].forEach((curbLane) => {
+        const top = this.project(curbLane, 0, 1.0);
+        const bot = this.project(curbLane, 0, -0.02);
+        ctx.strokeStyle = 'rgba(255, 212, 108, 0.85)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(top.x, top.y);
+        ctx.lineTo(bot.x, bot.y);
+        ctx.stroke();
+      });
+
+      // Glowing dashed lane dividers (-0.5 and +0.5) locked to world Z speed
+      const dashCount = 12;
+      const dashStep = 1 / dashCount;
+      const dashOffset = this.roadScroll % dashStep;
+      for (let i = 0; i <= dashCount; i++) {
+        const zFront = i * dashStep - dashOffset;
+        const zBack = zFront + dashStep * 0.45;
+        if (zBack <= 0 || zFront >= 1) continue;
+        const cf = Math.max(0, zFront);
+        const cb = Math.min(1, zBack);
+
+        [-0.5, 0.5].forEach((divLane) => {
+          const p1 = this.project(divLane, 0, cb);
+          const p2 = this.project(divLane, 0, cf);
+          ctx.strokeStyle = `rgba(255, 224, 128, ${0.35 + p2.scale * 0.5})`;
+          ctx.lineWidth = Math.max(1.5, 4.5 * p2.scale);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        });
+      }
+    }
+
+    _renderEntity(ctx, e) {
+      const p = this.project(e.lane, e.y, e.z);
+      const groundP = this.project(e.lane, 0, e.z);
+      if (p.scale <= 0.05) return;
+
+      const fade = e.z > 0.88 ? Math.max(0, (1.02 - e.z) / 0.14) : 1;
+      ctx.save();
+      ctx.globalAlpha = fade;
+
+      const sprites = LanternRun.Assets.sprites;
+
+      if (e.kind === 'prop') {
+        const spr = sprites[e.type];
+        const w = 155 * p.scale;
+        const h = 180 * p.scale;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (e.lane > 0) ctx.scale(-1, 1);
+        ctx.drawImage(spr, -w * 0.5, -h * 0.94, w, h);
+        ctx.restore();
+        ctx.restore();
+        return;
+      }
+
+      if (e.kind === 'lantern') {
+        const bob = Math.sin(this.elapsed * 5.2 + e.z * 12) * 5 * p.scale;
+        const spr = sprites.lantern;
+        const w = 68 * p.scale;
+        const h = 82 * p.scale;
+
+        ctx.fillStyle = 'rgba(255, 195, 70, 0.25)';
+        ctx.beginPath();
+        ctx.ellipse(groundP.x, groundP.y, 18 * p.scale, 6 * p.scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.drawImage(spr, p.x - w * 0.5, p.y - h * 0.85 + bob, w, h);
+        ctx.restore();
+        return;
+      }
+
+      if (e.kind === 'booster') {
+        const bob = Math.sin(this.elapsed * 6 + e.z * 10) * 7 * p.scale;
+        const spr = sprites['booster_' + e.type];
+        const size = 84 * p.scale;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(groundP.x, groundP.y, 20 * p.scale, 7 * p.scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.drawImage(spr, p.x - size * 0.5, p.y - size * 0.85 + bob, size, size);
+        ctx.restore();
+        return;
+      }
+
+      if (e.kind === 'obstacle') {
+        ctx.fillStyle = 'rgba(12, 4, 24, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(groundP.x, groundP.y + 2 * p.scale, 42 * p.scale, 11 * p.scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const spr = sprites[e.type];
+        let w = 104 * p.scale;
+        let h = 72 * p.scale;
+        if (e.type === 'crates') {
+          w = 106 * p.scale;
+          h = 124 * p.scale;
+        } else if (e.type === 'banner') {
+          w = 118 * p.scale;
+          h = 128 * p.scale;
+        }
+        ctx.drawImage(spr, p.x - w * 0.5, p.y - h * 0.94, w, h);
+      }
+
+      ctx.restore();
+    }
+
+    _renderRunner(ctx) {
+      // Invulnerability blink
+      if (this.invincibleTimer > 0 && Math.floor(this.invincibleTimer * 16) % 2 === 1) {
+        return;
+      }
+
+      const pGround = this.project(this.player.laneX, 0, CFG.PLAYER_Z);
+      const pBody = this.project(this.player.laneX, this.player.y, CFG.PLAYER_Z);
+      const s = pBody.scale;
+
+      // Ground shadow shrinks smoothly with jump height
+      const shadowScale = Math.max(0.45, 1 - this.player.y * 0.35);
+      ctx.fillStyle = 'rgba(12, 4, 26, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(pGround.x, pGround.y + 4, 28 * s * shadowScale, 9 * s * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const lean = (this.player.targetLane - this.player.laneX) * 0.22;
+      const runBob = this.player.isJumping || this.player.isSliding ? 0 : Math.abs(Math.sin(this.player.runPhase)) * 5 * s;
+
+      ctx.save();
+      ctx.translate(pBody.x, pBody.y - runBob);
+      ctx.rotate(lean);
+      ctx.scale(this.player.squashX, this.player.squashY);
+
+      // High-jump golden aura ring
+      if (this.boosters.jump > 0) {
+        const jGlow = ctx.createRadialGradient(0, -36 * s, 6, 0, -36 * s, 48 * s);
+        jGlow.addColorStop(0, 'rgba(255, 224, 92, 0.38)');
+        jGlow.addColorStop(1, 'rgba(255, 175, 0, 0)');
+        ctx.fillStyle = jGlow;
+        ctx.beginPath();
+        ctx.arc(0, -36 * s, 48 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const stride = this.player.isJumping ? 0.65 : Math.sin(this.player.runPhase);
+      const slideFactor = this.player.isSliding ? 0.54 : 1;
+
+      ctx.save();
+      ctx.scale(1, slideFactor);
+
+      // Legs
+      const leftLegY = -12 * s + stride * 9 * s;
+      const rightLegY = -12 * s - stride * 9 * s;
+      ctx.fillStyle = '#5f1930';
+      drawRoundedRect(ctx, -13 * s, -28 * s, 10 * s, 26 * s + leftLegY * 0.35, 5 * s);
+      ctx.fill();
+      drawRoundedRect(ctx, 3 * s, -28 * s, 10 * s, 26 * s + rightLegY * 0.35, 5 * s);
+      ctx.fill();
+
+      // Boots
+      ctx.fillStyle = '#3b150c';
+      ctx.beginPath();
+      ctx.ellipse(-8 * s, leftLegY + 6 * s, 6.5 * s, 4.5 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(8 * s, rightLegY + 6 * s, 6.5 * s, 4.5 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flowing arms
+      ctx.fillStyle = '#fff0d6';
+      drawRoundedRect(ctx, -21 * s, -54 * s - stride * 5 * s, 7 * s, 20 * s, 3.5 * s);
+      ctx.fill();
+      drawRoundedRect(ctx, 14 * s, -54 * s + stride * 5 * s, 7 * s, 20 * s, 3.5 * s);
+      ctx.fill();
+
+      // Tunic & crimson vest
+      ctx.fillStyle = '#fff5e4';
+      drawRoundedRect(ctx, -15 * s, -58 * s, 30 * s, 32 * s, 9 * s);
+      ctx.fill();
+
+      ctx.fillStyle = '#b41b39';
+      drawRoundedRect(ctx, -13 * s, -57 * s, 26 * s, 27 * s, 7 * s);
+      ctx.fill();
+
+      // Golden shoulder satchel
+      ctx.fillStyle = '#f5b324';
+      ctx.strokeStyle = '#6c3400';
+      ctx.lineWidth = 1.6 * s;
+      drawRoundedRect(ctx, 8 * s, -39 * s, 12 * s, 13 * s, 3 * s);
+      ctx.fill();
+      ctx.stroke();
+
+      // Head & flowing crimson scarf/headwrap
+      ctx.fillStyle = '#d92649';
+      ctx.beginPath();
+      ctx.arc(0, -68 * s, 14.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Trailing scarf tail waving in wind
+      const wave = Math.sin(this.elapsed * 14) * 6 * s;
+      ctx.fillStyle = '#c4193b';
+      ctx.beginPath();
+      ctx.moveTo(-6 * s, -62 * s);
+      ctx.quadraticCurveTo(-24 * s, -58 * s + wave, -32 * s, -48 * s + wave * 0.8);
+      ctx.quadraticCurveTo(-22 * s, -45 * s + wave * 0.4, -2 * s, -55 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      // Highlight rim on headwrap
+      ctx.strokeStyle = 'rgba(255, 224, 150, 0.55)';
+      ctx.lineWidth = 2 * s;
+      ctx.beginPath();
+      ctx.arc(0, -68 * s, 13 * s, -Math.PI * 0.85, -Math.PI * 0.15);
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Shield bubble aura
+      if (this.boosters.shield > 0) {
+        const pulse = 1 + Math.sin(this.elapsed * 7) * 0.04;
+        const r = 46 * s * pulse;
+        const shieldGrad = ctx.createRadialGradient(0, -40 * s, r * 0.3, 0, -40 * s, r);
+        shieldGrad.addColorStop(0, 'rgba(52, 245, 197, 0.04)');
+        shieldGrad.addColorStop(0.72, 'rgba(52, 245, 197, 0.22)');
+        shieldGrad.addColorStop(1, 'rgba(130, 255, 228, 0.65)');
+        ctx.fillStyle = shieldGrad;
+        ctx.beginPath();
+        ctx.arc(0, -40 * s, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(160, 255, 236, 0.88)';
+        ctx.lineWidth = 2.4 * s;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _renderParticles(ctx) {
+      for (let i = 0; i < this.activeParticles.length; i++) {
+        const p = this.activeParticles[i];
+        const alpha = Math.max(0, p.life / p.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _renderPopups(ctx) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < this.activePopups.length; i++) {
+        const u = this.activePopups[i];
+        const alpha = Math.max(0, u.life / u.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '800 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(20, 6, 36, 0.85)';
+        ctx.strokeText(u.text, u.x, u.y);
+        ctx.fillStyle = u.color;
+        ctx.fillText(u.text, u.x, u.y);
+        ctx.restore();
+      }
+    }
+
+    _renderSpeedLines(ctx) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(140, 240, 255, 0.25)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 8; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const xStart = this.width * (0.5 + side * (0.18 + (i * 0.04)));
+        const yStart = this.horizonY + ((this.elapsed * 900 + i * 110) % (this.height * 0.5));
+        ctx.beginPath();
+        ctx.moveTo(xStart, yStart);
+        ctx.lineTo(xStart + side * 24, yStart + 58);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  LanternRun.GameEngine = GameEngine;
+})(window);
