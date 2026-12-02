@@ -541,8 +541,398 @@
     return c;
   }
 
+  function renderPalmPlanter() {
+    const c = createOffscreen(140, 200);
+    const ctx = c.getContext('2d');
+
+    // Warm terracotta urn
+    const potGrad = ctx.createLinearGradient(44, 134, 96, 192);
+    potGrad.addColorStop(0, '#d86c36');
+    potGrad.addColorStop(1, '#7c3214');
+    ctx.fillStyle = potGrad;
+    ctx.strokeStyle = '#3d1506';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(46, 136);
+    ctx.lineTo(94, 136);
+    ctx.lineTo(84, 190);
+    ctx.lineTo(56, 190);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Rim
+    roundRect(ctx, 42, 128, 56, 12, 5);
+    ctx.fillStyle = '#e37b44';
+    ctx.fill();
+    ctx.stroke();
+
+    // Trunk & lush Arabian palm fronds
+    ctx.fillStyle = '#5a3219';
+    ctx.fillRect(65, 86, 10, 44);
+
+    const fronds = [
+      [-42, -16, -24, -46],
+      [42, -16, 24, -46],
+      [-48, 8, -28, -22],
+      [48, 8, 28, -22],
+      [0, -56, -12, -32],
+      [14, -52, 6, -28]
+    ];
+    fronds.forEach(([ex, ey, cx, cy], idx) => {
+      ctx.strokeStyle = idx % 2 === 0 ? '#2f7a44' : '#419b58';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(70, 90);
+      ctx.quadraticCurveTo(70 + cx, 90 + cy, 70 + ex, 90 + ey);
+      ctx.stroke();
+    });
+
+    return c;
+  }
+
+  function drawPointedArch(ctx, cx, bottomY, width, height) {
+    const hw = width * 0.5;
+    const springY = bottomY - height * 0.58;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw, bottomY);
+    ctx.lineTo(cx - hw, springY);
+    ctx.quadraticCurveTo(cx - hw, bottomY - height * 0.88, cx, bottomY - height);
+    ctx.quadraticCurveTo(cx + hw, bottomY - height * 0.88, cx + hw, springY);
+    ctx.lineTo(cx + hw, bottomY);
+    ctx.closePath();
+  }
+
+  function drawKeyholeArch(ctx, cx, bottomY, width, height) {
+    const r = width * 0.5;
+    const neckW = width * 0.72;
+    const arcCenterY = bottomY - height + r;
+    ctx.beginPath();
+    ctx.moveTo(cx - neckW * 0.5, bottomY);
+    ctx.lineTo(cx - neckW * 0.5, arcCenterY + r * 0.35);
+    ctx.arc(cx, arcCenterY, r, Math.PI * 0.78, Math.PI * 0.22, false);
+    ctx.lineTo(cx + neckW * 0.5, bottomY);
+    ctx.closePath();
+  }
+
+  function drawWarmWindowGlow(ctx, cx, cy, radius) {
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, radius);
+    g.addColorStop(0, '#fff4bf');
+    g.addColorStop(0.55, '#e89d3c');
+    g.addColorStop(1, '#5e2420');
+    return g;
+  }
+
+  function drawFacadeBase(ctx, x, y, w, h, topColor, botColor, strokeCol = '#3b1b24') {
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    g.addColorStop(0, topColor);
+    g.addColorStop(1, botColor);
+    roundRect(ctx, x, y, w, h, 5);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  function renderWindtowerHouse(ctx) {
+    // 1. Al-Bastakiya Heritage Barjeel Windtower (Warm Limestone & Teak)
+    // Tall central Barjeel windtower rising above roof
+    drawFacadeBase(ctx, 84, 24, 92, 108, '#f0dec6', '#b5997d');
+    // Windtower recessed louver vents
+    ctx.fillStyle = '#4a2b20';
+    [102, 130, 158].forEach((vx) => {
+      roundRect(ctx, vx - 7, 42, 14, 62, 3);
+      ctx.fill();
+    });
+    // Protruding teak timber poles along tower
+    ctx.fillStyle = '#5c3621';
+    for (let px = 88; px <= 164; px += 18) {
+      ctx.fillRect(px, 34, 6, 8);
+    }
+
+    // Main two-story limestone body
+    drawFacadeBase(ctx, 18, 118, 224, 232, '#ebd7be', '#a68972');
+
+    // Teak timber beam row under roof eaves
+    ctx.fillStyle = '#593420';
+    for (let bx = 26; bx <= 222; bx += 22) {
+      roundRect(ctx, bx, 128, 10, 7, 2);
+      ctx.fill();
+    }
+
+    // Calm upper shuttered windows
+    [66, 194].forEach((wx) => {
+      roundRect(ctx, wx - 16, 156, 32, 42, 4);
+      ctx.fillStyle = drawWarmWindowGlow(ctx, wx, 177, 26);
+      ctx.fill();
+      ctx.strokeStyle = '#522e1d';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    });
+
+    // Recessed dark teak doorway with subtle warm lantern
+    drawPointedArch(ctx, 130, 350, 96, 118);
+    ctx.fillStyle = '#4b271b';
+    ctx.fill();
+    ctx.strokeStyle = '#331810';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    drawPointedArch(ctx, 130, 350, 74, 96);
+    ctx.fillStyle = drawWarmWindowGlow(ctx, 130, 300, 56);
+    ctx.fill();
+  }
+
+  function renderMedinaBlueHouse(ctx) {
+    // 2. Moroccan Medina Indigo-Blue & Whitewash House
+    // Stepped upper wing (left) + lower terrace (right)
+    drawFacadeBase(ctx, 18, 72, 134, 278, '#5878b5', '#2a3c6e', '#1c254d');
+    drawFacadeBase(ctx, 140, 126, 102, 224, '#4b68a3', '#23335e', '#1c254d');
+
+    // Chalk-white plaster top trim & terracotta tile eaves
+    ctx.fillStyle = '#f5ede0';
+    ctx.fillRect(18, 72, 134, 9);
+    ctx.fillRect(140, 126, 102, 9);
+
+    ctx.fillStyle = '#b9533c';
+    roundRect(ctx, 14, 62, 142, 12, 4);
+    ctx.fill();
+    roundRect(ctx, 138, 116, 108, 12, 4);
+    ctx.fill();
+
+    // Small white-framed upper window
+    drawPointedArch(ctx, 84, 160, 34, 44);
+    ctx.fillStyle = drawWarmWindowGlow(ctx, 84, 140, 26);
+    ctx.fill();
+    ctx.strokeStyle = '#f5ede0';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Keyhole Moorish archway doorway with crisp white trim
+    drawKeyholeArch(ctx, 130, 350, 94, 122);
+    ctx.fillStyle = drawWarmWindowGlow(ctx, 130, 294, 58);
+    ctx.fill();
+    ctx.strokeStyle = '#f5ede0';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+
+  function renderDomePalace(ctx) {
+    // 3. Pearl-Ivory & Jade-Tile Riad Pavilion
+    // Graceful central brass/sandstone dome + flanking slender turrets
+    const domeGrad = ctx.createRadialGradient(118, 52, 8, 130, 68, 58);
+    domeGrad.addColorStop(0, '#fce3a6');
+    domeGrad.addColorStop(0.55, '#cfa05b');
+    domeGrad.addColorStop(1, '#75472c');
+    ctx.fillStyle = domeGrad;
+    ctx.beginPath();
+    ctx.moveTo(76, 98);
+    ctx.quadraticCurveTo(78, 28, 130, 18);
+    ctx.quadraticCurveTo(182, 28, 184, 98);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#47251d';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Finial spire
+    ctx.strokeStyle = '#ffe599';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(130, 18);
+    ctx.lineTo(130, 6);
+    ctx.stroke();
+
+    // Corner turrets
+    [24, 212].forEach((tx) => {
+      drawFacadeBase(ctx, tx, 66, 24, 42, '#f2e6d5', '#bfaa99');
+      ctx.fillStyle = '#387670';
+      ctx.beginPath();
+      ctx.arc(tx + 12, 66, 12, Math.PI, 0);
+      ctx.fill();
+    });
+
+    // Main pearl-ivory facade
+    drawFacadeBase(ctx, 18, 96, 224, 254, '#f2e7d8', '#b09a8b');
+
+    // Muted jade-teal ceramic tile band
+    ctx.fillStyle = '#34736c';
+    ctx.fillRect(18, 114, 224, 18);
+    ctx.strokeStyle = '#d9b46c';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(20, 116, 220, 14);
+
+    // Double street arcade
+    [82, 178].forEach((ax) => {
+      drawPointedArch(ctx, ax, 350, 74, 116);
+      ctx.fillStyle = drawWarmWindowGlow(ctx, ax, 294, 52);
+      ctx.fill();
+      ctx.strokeStyle = '#5c3b2c';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    });
+  }
+
+  function renderTerracottaRiad(ctx) {
+    // 4. Marrakech Rose-Terracotta Riad with Carved Mashrabiya & Pergola
+    // Asymmetric stepped profile (tall left, pergola terrace right)
+    drawFacadeBase(ctx, 18, 66, 148, 284, '#cf7059', '#753437');
+    drawFacadeBase(ctx, 152, 134, 90, 216, '#bd614d', '#692d31');
+
+    // Shaded timber pergola over right terrace
+    ctx.fillStyle = '#522918';
+    ctx.fillRect(156, 116, 86, 8);
+    ctx.fillRect(160, 116, 7, 22);
+    ctx.fillRect(230, 116, 7, 22);
+
+    // Projecting carved cedarwood Mashrabiya balcony
+    drawFacadeBase(ctx, 42, 136, 98, 72, '#693620', '#3d1c10', '#2b1209');
+    ctx.fillStyle = drawWarmWindowGlow(ctx, 91, 172, 34);
+    ctx.fillRect(54, 148, 74, 46);
+    ctx.strokeStyle = '#472213';
+    ctx.lineWidth = 2.5;
+    for (let lx = 66; lx <= 116; lx += 12) {
+      ctx.beginPath();
+      ctx.moveTo(lx, 148);
+      ctx.lineTo(lx, 194);
+      ctx.stroke();
+    }
+
+    // Olive-green framed ground doorway
+    drawPointedArch(ctx, 130, 350, 88, 108);
+    ctx.fillStyle = '#4b6b48';
+    ctx.fill();
+    ctx.strokeStyle = '#331715';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    drawPointedArch(ctx, 130, 350, 62, 84);
+    ctx.fillStyle = drawWarmWindowGlow(ctx, 130, 308, 44);
+    ctx.fill();
+  }
+
+  function renderSaffronSouq(ctx) {
+    // 5. Low-Slung Saffron Ochre Souq Shopfront with Burgundy Awning & Rooftop Urns
+    drawFacadeBase(ctx, 14, 146, 232, 204, '#dea95d', '#8c5a30');
+
+    // Rooftop clay amphora urns
+    [54, 206].forEach((ux) => {
+      ctx.fillStyle = '#b55636';
+      ctx.strokeStyle = '#4a1c12';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(ux, 132, 12, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Warm recessed shop alcove
+    roundRect(ctx, 36, 222, 188, 126, 8);
+    ctx.fillStyle = drawWarmWindowGlow(ctx, 130, 286, 86);
+    ctx.fill();
+    ctx.strokeStyle = '#4d2614';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Deep burgundy fabric awning (calm solid tone, no harsh stripes)
+    ctx.fillStyle = '#7d1e3b';
+    ctx.strokeStyle = '#3d0c1c';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(22, 194);
+    ctx.lineTo(238, 194);
+    ctx.lineTo(246, 236);
+    ctx.lineTo(14, 236);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Gold trim along awning edge
+    ctx.fillStyle = '#f2c36b';
+    ctx.fillRect(16, 231, 228, 5);
+  }
+
+  function renderCeladonVilla(ctx) {
+    // 6. Twilight Seafoam-Celadon Cupola Villa
+    // Rounded copper-patina cupola on right side
+    const cupGrad = ctx.createRadialGradient(174, 62, 6, 180, 72, 46);
+    cupGrad.addColorStop(0, '#8ad1bd');
+    cupGrad.addColorStop(0.6, '#488a7b');
+    cupGrad.addColorStop(1, '#264d4a');
+    ctx.fillStyle = cupGrad;
+    ctx.beginPath();
+    ctx.arc(180, 96, 44, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#1f3b3b';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Main seafoam-jade plaster body + sandstone plinth
+    drawFacadeBase(ctx, 18, 96, 224, 254, '#6aa199', '#315860', '#1d3740');
+    ctx.fillStyle = '#946951';
+    ctx.fillRect(19, 282, 222, 67);
+
+    // Upper recessed arched loggia window
+    drawPointedArch(ctx, 84, 194, 62, 68);
+    ctx.fillStyle = drawWarmWindowGlow(ctx, 84, 162, 40);
+    ctx.fill();
+    ctx.strokeStyle = '#e8d7be';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Tall sandstone-framed entry arch
+    drawPointedArch(ctx, 152, 350, 96, 128);
+    ctx.fillStyle = drawWarmWindowGlow(ctx, 152, 292, 62);
+    ctx.fill();
+    ctx.strokeStyle = '#dfc39d';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+
+  function renderArabianBuilding(variant) {
+    const c = createOffscreen(260, 360);
+    const ctx = c.getContext('2d');
+
+    switch (variant) {
+      case 'bldg_windtower':
+        renderWindtowerHouse(ctx);
+        break;
+      case 'bldg_medina_blue':
+        renderMedinaBlueHouse(ctx);
+        break;
+      case 'bldg_dome_palace':
+        renderDomePalace(ctx);
+        break;
+      case 'bldg_terracotta_riad':
+        renderTerracottaRiad(ctx);
+        break;
+      case 'bldg_saffron_souq':
+        renderSaffronSouq(ctx);
+        break;
+      case 'bldg_celadon_villa':
+      default:
+        renderCeladonVilla(ctx);
+        break;
+    }
+
+    return c;
+  }
+
+  const BUILDING_TYPES = [
+    'bldg_windtower',
+    'bldg_medina_blue',
+    'bldg_dome_palace',
+    'bldg_terracotta_riad',
+    'bldg_saffron_souq',
+    'bldg_celadon_villa'
+  ];
+
   class AssetStore {
     constructor() {
+      this.buildingTypes = BUILDING_TYPES;
       this.sprites = {
         lantern: renderLanternSprite(),
         barrier: renderBarrierSprite(),
@@ -553,7 +943,14 @@
         booster_shield: renderBoosterOrb('shield'),
         prop_stall: renderSideStall('stall'),
         prop_cart: renderSideStall('cart'),
-        prop_lamp: renderSideStall('arch_lamp')
+        prop_lamp: renderSideStall('arch_lamp'),
+        prop_palm: renderPalmPlanter(),
+        bldg_windtower: renderArabianBuilding('bldg_windtower'),
+        bldg_medina_blue: renderArabianBuilding('bldg_medina_blue'),
+        bldg_dome_palace: renderArabianBuilding('bldg_dome_palace'),
+        bldg_terracotta_riad: renderArabianBuilding('bldg_terracotta_riad'),
+        bldg_saffron_souq: renderArabianBuilding('bldg_saffron_souq'),
+        bldg_celadon_villa: renderArabianBuilding('bldg_celadon_villa')
       };
 
       this.backdrop = null;
@@ -571,17 +968,17 @@
 
       // 1. Rich Twilight Sky
       const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-      sky.addColorStop(0, '#11092b');
-      sky.addColorStop(0.42, '#281456');
-      sky.addColorStop(0.76, '#6f296a');
-      sky.addColorStop(1, '#dd6169');
+      sky.addColorStop(0, '#130b33');
+      sky.addColorStop(0.38, '#2d1963');
+      sky.addColorStop(0.74, '#7d2f74');
+      sky.addColorStop(1, '#e67873');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, width, horizonY + 4);
 
-      // 2. Twinkling stars + subtle crescent moon glow
+      // 2. Twinkling stars
       for (let i = 0; i < 48; i++) {
         const sx = ((i * 73 + 19) % 100) * 0.01 * width;
-        const sy = ((i * 47 + 11) % 60) * 0.01 * horizonY;
+        const sy = ((i * 47 + 11) % 58) * 0.01 * horizonY;
         const r = i % 3 === 0 ? 1.6 : 0.95;
         ctx.fillStyle = `rgba(255, 248, 225, ${0.32 + (i % 4) * 0.16})`;
         ctx.beginPath();
@@ -590,60 +987,109 @@
       }
 
       // 3. Horizon Sunset Bloom
-      const sunGlow = ctx.createRadialGradient(width * 0.5, horizonY, 8, width * 0.5, horizonY, width * 0.62);
-      sunGlow.addColorStop(0, 'rgba(255, 220, 140, 0.78)');
-      sunGlow.addColorStop(0.42, 'rgba(255, 136, 98, 0.30)');
+      const sunGlow = ctx.createRadialGradient(width * 0.5, horizonY, 8, width * 0.5, horizonY, width * 0.65);
+      sunGlow.addColorStop(0, 'rgba(255, 226, 152, 0.84)');
+      sunGlow.addColorStop(0.42, 'rgba(255, 146, 108, 0.34)');
       sunGlow.addColorStop(1, 'rgba(255, 100, 90, 0)');
       ctx.fillStyle = sunGlow;
       ctx.fillRect(0, 0, width, horizonY + 12);
 
-      // 4. Distant Waterfront Bay Band
-      const bayTop = horizonY - height * 0.048;
-      const bayGrad = ctx.createLinearGradient(0, bayTop, 0, horizonY + 4);
-      bayGrad.addColorStop(0, '#2a2a75');
-      bayGrad.addColorStop(1, '#5e3c91');
-      ctx.fillStyle = bayGrad;
-      ctx.fillRect(0, bayTop, width, horizonY - bayTop + 4);
+      // 4. Distant Desert Hills & Arabian Skyline Silhouette
+      const bayTop = horizonY - height * 0.056;
+      ctx.fillStyle = 'rgba(72, 34, 92, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(0, bayTop);
+      ctx.quadraticCurveTo(width * 0.18, bayTop - height * 0.075, width * 0.38, bayTop - height * 0.01);
+      ctx.quadraticCurveTo(width * 0.66, bayTop - height * 0.065, width, bayTop - height * 0.015);
+      ctx.lineTo(width, bayTop + 4);
+      ctx.closePath();
+      ctx.fill();
 
-      // Shimmering water reflections
-      ctx.fillStyle = 'rgba(255, 218, 134, 0.36)';
-      for (let i = 0; i < 8; i++) {
-        const wy = bayTop + 4 + i * 3.2;
-        const ww = width * (0.28 - i * 0.022);
-        ctx.fillRect(width * 0.5 - ww * 0.5, wy, ww, 1.5);
-      }
-
-      // 5. Distant City Skyline & Central Minaret/Lighthouse
-      ctx.fillStyle = '#331c59';
-      const buildings = [
-        [0.01, 0.09, 0.065],
-        [0.10, 0.09, 0.048],
-        [0.19, 0.07, 0.052],
-        [0.27, 0.10, 0.038],
-        [0.485, 0.03, 0.092],
-        [0.64, 0.08, 0.042],
-        [0.74, 0.11, 0.058],
-        [0.86, 0.13, 0.062]
+      // Arabian city silhouette (domes, minarets, citadel towers)
+      ctx.fillStyle = '#361e5c';
+      const towers = [
+        [0.0, 0.11, 0.065],
+        [0.10, 0.10, 0.048],
+        [0.20, 0.09, 0.055],
+        [0.30, 0.09, 0.036],
+        [0.483, 0.034, 0.098],
+        [0.62, 0.09, 0.042],
+        [0.72, 0.12, 0.062],
+        [0.85, 0.15, 0.068]
       ];
-      buildings.forEach(([rx, rw, rh]) => {
+      towers.forEach(([rx, rw, rh]) => {
         const bx = width * rx;
         const bw = width * rw;
         const bh = height * rh;
         ctx.fillRect(bx, bayTop - bh, bw, bh + 2);
       });
 
+      // Domes & slender minarets
+      [
+        [0.08, 0.042, 0.062],
+        [0.24, 0.036, 0.052],
+        [0.78, 0.048, 0.062],
+        [0.92, 0.04, 0.066]
+      ].forEach(([cxr, rr, baseH]) => {
+        const cx = width * cxr;
+        const r = width * rr;
+        const by = bayTop - height * baseH;
+        ctx.beginPath();
+        ctx.arc(cx, by, r, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(cx - 1.5, by - r - height * 0.018, 3, height * 0.02);
+      });
+
+      // Central lighthouse / grand minaret spire
       ctx.beginPath();
-      ctx.moveTo(width * 0.485, bayTop - height * 0.092);
-      ctx.lineTo(width * 0.5, bayTop - height * 0.128);
-      ctx.lineTo(width * 0.515, bayTop - height * 0.092);
+      ctx.moveTo(width * 0.483, bayTop - height * 0.098);
+      ctx.lineTo(width * 0.5, bayTop - height * 0.138);
+      ctx.lineTo(width * 0.517, bayTop - height * 0.098);
       ctx.closePath();
       ctx.fill();
 
-      // 6. Sidewalk Base Gradient below horizon (warm terracotta-plum stone)
+      // Tiny warm golden skyline lights
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.78)';
+      for (let i = 0; i < 24; i++) {
+        const lx = ((i * 43 + 7) % 94 + 3) * 0.01 * width;
+        const ly = bayTop - 4 - ((i * 19) % 24);
+        ctx.fillRect(lx, ly, 2.2, 2.2);
+      }
+
+      // 5. Shimmering Sapphire Waterfront Bay + Dhow Sailboats
+      const bayGrad = ctx.createLinearGradient(0, bayTop, 0, horizonY + 4);
+      bayGrad.addColorStop(0, '#22368a');
+      bayGrad.addColorStop(0.55, '#3b4aa8');
+      bayGrad.addColorStop(1, '#7a4d9c');
+      ctx.fillStyle = bayGrad;
+      ctx.fillRect(0, bayTop, width, horizonY - bayTop + 4);
+
+      // Tiny traditional Arabian dhow sailboat sails
+      [0.37, 0.61].forEach((sxr, idx) => {
+        const sx = width * sxr;
+        const sy = bayTop + (idx === 0 ? 11 : 14);
+        ctx.fillStyle = 'rgba(255, 244, 224, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 8, sy - 12);
+        ctx.lineTo(sx + 10, sy);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Shimmering golden water reflections
+      ctx.fillStyle = 'rgba(255, 222, 138, 0.44)';
+      for (let i = 0; i < 9; i++) {
+        const wy = bayTop + 4 + i * 3.1;
+        const ww = width * (0.30 - i * 0.022);
+        ctx.fillRect(width * 0.5 - ww * 0.5, wy, ww, 1.6);
+      }
+
+      // 6. Sidewalk Promenade Ground Gradient (warm desert sandstone + twilight purple)
       const groundGrad = ctx.createLinearGradient(0, horizonY, 0, height);
-      groundGrad.addColorStop(0, '#5a2d5e');
-      groundGrad.addColorStop(0.28, '#391a52');
-      groundGrad.addColorStop(1, '#1c0b33');
+      groundGrad.addColorStop(0, '#6b385f');
+      groundGrad.addColorStop(0.32, '#432056');
+      groundGrad.addColorStop(1, '#200c36');
       ctx.fillStyle = groundGrad;
       ctx.fillRect(0, horizonY, width, height - horizonY);
 

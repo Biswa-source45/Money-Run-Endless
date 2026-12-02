@@ -15,9 +15,12 @@
     reset() {
       this.waveTimer = 0.75;
       this.propTimer = 0.05;
+      this.buildingTimer = 0.04;
       this.boosterTimer = 8.5;
       this.boosterBag = [];
       this.lastSafeLane = 0;
+      this.lastLeftBldg = '';
+      this.lastRightBldg = '';
     }
 
     _nextBoosterType() {
@@ -42,7 +45,13 @@
       this.propTimer -= dt * (speed / LanternRun.CONFIG.BASE_SPEED);
       if (this.propTimer <= 0) {
         this._spawnSideProps();
-        this.propTimer = 0.36 + Math.random() * 0.16;
+        this.propTimer = 0.30 + Math.random() * 0.14;
+      }
+
+      this.buildingTimer -= dt * (speed / LanternRun.CONFIG.BASE_SPEED);
+      if (this.buildingTimer <= 0) {
+        this._spawnCityBuildings();
+        this.buildingTimer = 0.27;
       }
 
       this.boosterTimer -= dt;
@@ -57,20 +66,35 @@
       }
     }
 
+    _pickDistinctBuilding(excludeA, excludeB) {
+      const pool = LanternRun.Assets.buildingTypes;
+      const choices = pool.filter((b) => b !== excludeA && b !== excludeB);
+      return choices[Math.floor(Math.random() * choices.length)];
+    }
+
+    _spawnCityBuildings() {
+      const leftB = this._pickDistinctBuilding(this.lastLeftBldg, '');
+      const rightB = this._pickDistinctBuilding(this.lastRightBldg, leftB);
+      this.lastLeftBldg = leftB;
+      this.lastRightBldg = rightB;
+
+      this.engine.spawnEntity({ kind: 'building', type: leftB, lane: -2.95, y: 0, z: 1.07 });
+      this.engine.spawnEntity({ kind: 'building', type: rightB, lane: 2.95, y: 0, z: 1.09 });
+
+      if (this.engine.width >= 560) {
+        const farL = this._pickDistinctBuilding(leftB, rightB);
+        const farR = this._pickDistinctBuilding(rightB, farL);
+        this.engine.spawnEntity({ kind: 'building', type: farL, lane: -4.45, y: 0, z: 1.10 });
+        this.engine.spawnEntity({ kind: 'building', type: farR, lane: 4.45, y: 0, z: 1.11 });
+      }
+    }
+
     _spawnSideProps() {
-      const propTypes = ['prop_stall', 'prop_cart', 'prop_lamp'];
+      const propTypes = ['prop_stall', 'prop_cart', 'prop_lamp', 'prop_palm'];
       const leftType = propTypes[Math.floor(Math.random() * propTypes.length)];
       const rightType = propTypes[Math.floor(Math.random() * propTypes.length)];
-      this.engine.spawnEntity({ kind: 'prop', type: leftType, lane: -2.25, y: 0, z: 1.08 });
-      this.engine.spawnEntity({ kind: 'prop', type: rightType, lane: 2.25, y: 0, z: 1.08 });
-
-      // Extra outer promenade depth on wider desktop screens
-      if (this.engine.width >= 560 && Math.random() < 0.75) {
-        const farLeft = propTypes[Math.floor(Math.random() * propTypes.length)];
-        const farRight = propTypes[Math.floor(Math.random() * propTypes.length)];
-        this.engine.spawnEntity({ kind: 'prop', type: farLeft, lane: -3.65, y: 0, z: 1.12 });
-        this.engine.spawnEntity({ kind: 'prop', type: farRight, lane: 3.65, y: 0, z: 1.12 });
-      }
+      this.engine.spawnEntity({ kind: 'prop', type: leftType, lane: -2.05, y: 0, z: 1.05 });
+      this.engine.spawnEntity({ kind: 'prop', type: rightType, lane: 2.05, y: 0, z: 1.05 });
     }
 
     _spawnBooster() {

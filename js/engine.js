@@ -47,7 +47,7 @@
     }
 
     _initPools() {
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 150; i++) {
         this.entityPool.push({ active: false, kind: '', type: '', lane: 0, y: 0, z: 0, hit: false });
       }
       for (let i = 0; i < 120; i++) {
@@ -116,10 +116,18 @@
       this.bufferTimer = 0;
 
       this.spawner.reset();
-      // Pre-populate side bazaar props so the street looks full immediately
-      for (let z = 0.28; z <= 0.96; z += 0.22) {
-        this.spawnEntity({ kind: 'prop', type: 'prop_stall', lane: -2.25, y: 0, z });
-        this.spawnEntity({ kind: 'prop', type: 'prop_cart', lane: 2.25, y: 0, z: z + 0.1 });
+      // Pre-populate diverse Arabian homes + foreground bazaar stalls
+      const bldgs = LanternRun.Assets.buildingTypes;
+      const props = ['prop_stall', 'prop_cart', 'prop_palm', 'prop_lamp'];
+      let idx = 0;
+      for (let z = 0.08; z <= 0.98; z += 0.15) {
+        this.spawnEntity({ kind: 'building', type: bldgs[idx % bldgs.length], lane: -2.95, y: 0, z });
+        this.spawnEntity({ kind: 'building', type: bldgs[(idx + 3) % bldgs.length], lane: 2.95, y: 0, z: z + 0.04 });
+        if (idx % 2 === 0) {
+          this.spawnEntity({ kind: 'prop', type: props[idx % props.length], lane: -2.02, y: 0, z: z + 0.03 });
+          this.spawnEntity({ kind: 'prop', type: props[(idx + 2) % props.length], lane: 2.02, y: 0, z: z + 0.08 });
+        }
+        idx++;
       }
     }
 
@@ -414,7 +422,7 @@
           e.y += (this.player.y + 0.25 - e.y) * Math.min(1, dt * 12);
         }
 
-        if (!e.hit && e.kind !== 'prop') {
+        if (!e.hit && e.kind !== 'prop' && e.kind !== 'building') {
           this._checkCollision(e, speedBoostActive);
         }
 
@@ -664,28 +672,53 @@
     }
 
     _renderRoad(ctx) {
-      // Sidewalk promenade stone bands flanking the road (eliminates empty void)
-      const sideBands = 10;
+      // Warm sandstone promenade sidewalks flanking both sides of the paved road
+      [-1, 1].forEach((side) => {
+        const inner = side * 1.55;
+        const outer = side * 4.8;
+        const sTopI = this.project(inner, 0, 1.0);
+        const sTopO = this.project(outer, 0, 1.0);
+        const sBotI = this.project(inner, 0, -0.02);
+        const sBotO = this.project(outer, 0, -0.02);
+
+        const walkGrad = ctx.createLinearGradient(0, this.horizonY, 0, this.height);
+        walkGrad.addColorStop(0, '#6a3c62');
+        walkGrad.addColorStop(0.55, '#5b2e52');
+        walkGrad.addColorStop(1, '#3b193d');
+        ctx.fillStyle = walkGrad;
+        ctx.beginPath();
+        ctx.moveTo(sTopI.x, sTopI.y);
+        ctx.lineTo(sTopO.x, sTopO.y);
+        ctx.lineTo(sBotO.x, sBotO.y);
+        ctx.lineTo(sBotI.x, sBotI.y);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Sidewalk paving courses
+      const sideBands = 14;
       const sideStep = 1 / sideBands;
       const sideOffset = this.roadScroll % sideStep;
       for (let i = 0; i <= sideBands; i++) {
         const z1 = i * sideStep - sideOffset;
-        const z2 = z1 + sideStep * 0.5;
+        const z2 = z1 + sideStep * 0.48;
         if (z2 <= 0 || z1 >= 1) continue;
         const cz1 = Math.max(0, z1);
         const cz2 = Math.min(1, z2);
-        const aL = this.project(-5.5, 0, cz2);
-        const aR = this.project(5.5, 0, cz2);
-        const bL = this.project(-5.5, 0, cz1);
-        const bR = this.project(5.5, 0, cz1);
-        ctx.fillStyle = 'rgba(255, 196, 130, 0.04)';
-        ctx.beginPath();
-        ctx.moveTo(aL.x, aL.y);
-        ctx.lineTo(aR.x, aR.y);
-        ctx.lineTo(bR.x, bR.y);
-        ctx.lineTo(bL.x, bL.y);
-        ctx.closePath();
-        ctx.fill();
+        [-1, 1].forEach((side) => {
+          const aI = this.project(side * 1.55, 0, cz2);
+          const aO = this.project(side * 3.6, 0, cz2);
+          const bI = this.project(side * 1.55, 0, cz1);
+          const bO = this.project(side * 3.6, 0, cz1);
+          ctx.fillStyle = 'rgba(255, 206, 145, 0.05)';
+          ctx.beginPath();
+          ctx.moveTo(aI.x, aI.y);
+          ctx.lineTo(aO.x, aO.y);
+          ctx.lineTo(bO.x, bO.y);
+          ctx.lineTo(bI.x, bI.y);
+          ctx.closePath();
+          ctx.fill();
+        });
       }
 
       const pTopL = this.project(-1.55, 0, 1.0);
@@ -693,11 +726,11 @@
       const pBotL = this.project(-1.55, 0, -0.02);
       const pBotR = this.project(1.55, 0, -0.02);
 
-      // Road bed with warm center lantern glow
+      // Paved cobblestone road base (warm twilight mauve-plum stone)
       const roadGrad = ctx.createLinearGradient(0, this.horizonY, 0, this.height);
-      roadGrad.addColorStop(0, '#5a3173');
-      roadGrad.addColorStop(0.45, '#592e75');
-      roadGrad.addColorStop(1, '#371950');
+      roadGrad.addColorStop(0, '#6a3c75');
+      roadGrad.addColorStop(0.5, '#66346d');
+      roadGrad.addColorStop(1, '#471e54');
 
       ctx.fillStyle = roadGrad;
       ctx.beginPath();
@@ -708,49 +741,83 @@
       ctx.closePath();
       ctx.fill();
 
-      // Subtle alternating cobblestone bands (locked to world Z speed)
-      const bands = 10;
-      const bandStep = 1 / bands;
-      const bandOffset = this.roadScroll % bandStep;
-      for (let i = 0; i <= bands; i++) {
-        const z1 = i * bandStep - bandOffset;
-        const z2 = z1 + bandStep * 0.48;
-        if (z2 <= 0 || z1 >= 1) continue;
-        const cz1 = Math.max(0, z1);
-        const cz2 = Math.min(1, z2);
-        const aL = this.project(-1.5, 0, cz2);
-        const aR = this.project(1.5, 0, cz2);
-        const bL = this.project(-1.5, 0, cz1);
-        const bR = this.project(1.5, 0, cz1);
-        ctx.fillStyle = 'rgba(255, 220, 165, 0.045)';
+      // Perspective interlocking cobblestone paving courses (locked to world Z speed)
+      const cobbleRows = 18;
+      const rowStep = 1 / cobbleRows;
+      const rowOffset = this.roadScroll % rowStep;
+      const rowBaseIdx = Math.floor(this.roadScroll / rowStep);
+
+      for (let i = 0; i <= cobbleRows; i++) {
+        const zFront = i * rowStep - rowOffset;
+        const zBack = zFront + rowStep;
+        if (zBack <= 0 || zFront >= 1) continue;
+        const czF = Math.max(0, zFront);
+        const czB = Math.min(1, zBack);
+
+        const pLF = this.project(-1.52, 0, czF);
+        const pRF = this.project(1.52, 0, czF);
+        const pLB = this.project(-1.52, 0, czB);
+        const pRB = this.project(1.52, 0, czB);
+
+        const isAlt = (i + rowBaseIdx) % 2 === 0;
+        ctx.fillStyle = isAlt ? 'rgba(255, 224, 180, 0.055)' : 'rgba(28, 10, 42, 0.14)';
         ctx.beginPath();
-        ctx.moveTo(aL.x, aL.y);
-        ctx.lineTo(aR.x, aR.y);
-        ctx.lineTo(bR.x, bR.y);
-        ctx.lineTo(bL.x, bL.y);
+        ctx.moveTo(pLB.x, pLB.y);
+        ctx.lineTo(pRB.x, pRB.y);
+        ctx.lineTo(pRF.x, pRF.y);
+        ctx.lineTo(pLF.x, pLF.y);
         ctx.closePath();
         ctx.fill();
+
+        // Horizontal stone mortar seam
+        if (zFront > 0.01 && zFront < 0.96) {
+          ctx.strokeStyle = `rgba(34, 12, 48, ${0.22 + pLF.scale * 0.28})`;
+          ctx.lineWidth = Math.max(0.8, 1.8 * pLF.scale);
+          ctx.beginPath();
+          ctx.moveTo(pLF.x, pLF.y);
+          ctx.lineTo(pRF.x, pRF.y);
+          ctx.stroke();
+
+          // Staggered vertical cobblestone joints across the 3 lanes
+          const jointShift = isAlt ? 0.22 : 0;
+          for (let jl = -1.25 + jointShift; jl <= 1.35; jl += 0.44) {
+            const jF = this.project(jl, 0, czF);
+            const jB = this.project(jl, 0, czB);
+            ctx.beginPath();
+            ctx.moveTo(jF.x, jF.y);
+            ctx.lineTo(jB.x, jB.y);
+            ctx.stroke();
+          }
+        }
       }
 
-      // Glowing golden outer curbs
+      // Glowing warm golden curb strips (soft outer bloom + bright core)
       [-1.53, 1.53].forEach((curbLane) => {
         const top = this.project(curbLane, 0, 1.0);
         const bot = this.project(curbLane, 0, -0.02);
-        ctx.strokeStyle = 'rgba(255, 212, 108, 0.85)';
-        ctx.lineWidth = 4;
+
+        ctx.strokeStyle = 'rgba(255, 196, 76, 0.34)';
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.moveTo(top.x, top.y);
+        ctx.lineTo(bot.x, bot.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 232, 148, 0.95)';
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.moveTo(top.x, top.y);
         ctx.lineTo(bot.x, bot.y);
         ctx.stroke();
       });
 
-      // Glowing dashed lane dividers (-0.5 and +0.5) locked to world Z speed
+      // Glowing golden dashed lane dividers (-0.5 and +0.5) locked to world Z speed
       const dashCount = 12;
       const dashStep = 1 / dashCount;
       const dashOffset = this.roadScroll % dashStep;
       for (let i = 0; i <= dashCount; i++) {
         const zFront = i * dashStep - dashOffset;
-        const zBack = zFront + dashStep * 0.45;
+        const zBack = zFront + dashStep * 0.48;
         if (zBack <= 0 || zFront >= 1) continue;
         const cf = Math.max(0, zFront);
         const cb = Math.min(1, zBack);
@@ -758,9 +825,18 @@
         [-0.5, 0.5].forEach((divLane) => {
           const p1 = this.project(divLane, 0, cb);
           const p2 = this.project(divLane, 0, cf);
-          ctx.strokeStyle = `rgba(255, 224, 128, ${0.35 + p2.scale * 0.5})`;
-          ctx.lineWidth = Math.max(1.5, 4.5 * p2.scale);
+          const alpha = 0.38 + p2.scale * 0.58;
+
+          ctx.strokeStyle = `rgba(255, 190, 60, ${alpha * 0.38})`;
+          ctx.lineWidth = Math.max(3, 11 * p2.scale);
           ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 238, 162, ${alpha})`;
+          ctx.lineWidth = Math.max(1.5, 4.4 * p2.scale);
           ctx.beginPath();
           ctx.moveTo(p1.x, p1.y);
           ctx.lineTo(p2.x, p2.y);
@@ -789,10 +865,24 @@
 
       const sprites = LanternRun.Assets.sprites;
 
+      if (e.kind === 'building') {
+        const spr = sprites[e.type];
+        const w = 248 * p.scale;
+        const h = 342 * p.scale;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (e.lane > 0) ctx.scale(-1, 1);
+        ctx.drawImage(spr, -w * 0.5, -h * 0.96, w, h);
+        ctx.restore();
+        ctx.restore();
+        return;
+      }
+
       if (e.kind === 'prop') {
         const spr = sprites[e.type];
-        const w = 155 * p.scale;
-        const h = 180 * p.scale;
+        const isPalm = e.type === 'prop_palm';
+        const w = (isPalm ? 115 : 155) * p.scale;
+        const h = (isPalm ? 165 : 180) * p.scale;
         ctx.save();
         ctx.translate(p.x, p.y);
         if (e.lane > 0) ctx.scale(-1, 1);
