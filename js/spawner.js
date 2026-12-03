@@ -14,8 +14,8 @@
 
     reset() {
       this.waveTimer = 0.75;
-      this.propTimer = 0.05;
-      this.buildingTimer = 0.04;
+      this.propTimer = 0.25;
+      this.nextBuildingZ = 1.04;
       this.boosterTimer = 8.5;
       this.boosterBag = [];
       this.lastSafeLane = 0;
@@ -45,13 +45,14 @@
       this.propTimer -= dt * (speed / LanternRun.CONFIG.BASE_SPEED);
       if (this.propTimer <= 0) {
         this._spawnSideProps();
-        this.propTimer = 0.30 + Math.random() * 0.14;
+        this.propTimer = 0.34 + Math.random() * 0.16;
       }
 
-      this.buildingTimer -= dt * (speed / LanternRun.CONFIG.BASE_SPEED);
-      if (this.buildingTimer <= 0) {
-        this._spawnCityBuildings();
-        this.buildingTimer = 0.27;
+      // Z-locked continuous building spawning (zero overlap, zero gap, zero flicker at any speed)
+      this.nextBuildingZ -= speed * dt;
+      while (this.nextBuildingZ <= 0.92) {
+        this._spawnCityBuildings(this.nextBuildingZ);
+        this.nextBuildingZ += 0.16;
       }
 
       this.boosterTimer -= dt;
@@ -72,29 +73,22 @@
       return choices[Math.floor(Math.random() * choices.length)];
     }
 
-    _spawnCityBuildings() {
+    _spawnCityBuildings(zPos) {
       const leftB = this._pickDistinctBuilding(this.lastLeftBldg, '');
       const rightB = this._pickDistinctBuilding(this.lastRightBldg, leftB);
       this.lastLeftBldg = leftB;
       this.lastRightBldg = rightB;
 
-      this.engine.spawnEntity({ kind: 'building', type: leftB, lane: -2.95, y: 0, z: 1.07 });
-      this.engine.spawnEntity({ kind: 'building', type: rightB, lane: 2.95, y: 0, z: 1.09 });
-
-      if (this.engine.width >= 560) {
-        const farL = this._pickDistinctBuilding(leftB, rightB);
-        const farR = this._pickDistinctBuilding(rightB, farL);
-        this.engine.spawnEntity({ kind: 'building', type: farL, lane: -4.45, y: 0, z: 1.10 });
-        this.engine.spawnEntity({ kind: 'building', type: farR, lane: 4.45, y: 0, z: 1.11 });
-      }
+      this.engine.spawnEntity({ kind: 'building', type: leftB, lane: -2.02, y: 0, z: zPos });
+      this.engine.spawnEntity({ kind: 'building', type: rightB, lane: 2.02, y: 0, z: zPos });
     }
 
     _spawnSideProps() {
-      const propTypes = ['prop_stall', 'prop_cart', 'prop_lamp', 'prop_palm'];
+      const propTypes = ['prop_cart', 'prop_cafe_table', 'prop_tree', 'prop_palm', 'prop_lamp'];
       const leftType = propTypes[Math.floor(Math.random() * propTypes.length)];
       const rightType = propTypes[Math.floor(Math.random() * propTypes.length)];
-      this.engine.spawnEntity({ kind: 'prop', type: leftType, lane: -2.05, y: 0, z: 1.05 });
-      this.engine.spawnEntity({ kind: 'prop', type: rightType, lane: 2.05, y: 0, z: 1.05 });
+      this.engine.spawnEntity({ kind: 'prop', type: leftType, lane: -1.78, y: 0, z: 1.02 });
+      this.engine.spawnEntity({ kind: 'prop', type: rightType, lane: 1.78, y: 0, z: 1.04 });
     }
 
     _spawnBooster() {
@@ -131,10 +125,10 @@
           z: 1.02
         });
 
-        // Rewarding jump arc of lanterns over low barriers
+        // Rewarding jump arc of lanterns over low barriers (safely above crossbar)
         if (obsType === 'barrier' && Math.random() < 0.65) {
-          const arcOffsets = [-0.08, -0.04, 0, 0.04, 0.08];
-          const arcHeights = [0.22, 0.56, 0.78, 0.56, 0.22];
+          const arcOffsets = [-0.09, -0.045, 0, 0.045, 0.09];
+          const arcHeights = [0.36, 0.76, 0.96, 0.76, 0.36];
           for (let k = 0; k < arcOffsets.length; k++) {
             this.engine.spawnEntity({
               kind: 'lantern',

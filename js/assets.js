@@ -592,6 +592,151 @@
     return c;
   }
 
+  function renderStreetTree() {
+    const c = createOffscreen(160, 220);
+    const ctx = c.getContext('2d');
+
+    // Stone planter box
+    roundRect(ctx, 50, 174, 60, 34, 6);
+    ctx.fillStyle = '#9e533b';
+    ctx.fill();
+    ctx.strokeStyle = '#3d1912';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+
+    // Trunk & main branches
+    ctx.fillStyle = '#5c331c';
+    ctx.beginPath();
+    ctx.moveTo(72, 176);
+    ctx.lineTo(75, 96);
+    ctx.lineTo(86, 96);
+    ctx.lineTo(90, 176);
+    ctx.closePath();
+    ctx.fill();
+
+    // Layered leafy canopy with warm evening rim light
+    const puffs = [
+      [80, 74, 46, '#235e38'],
+      [52, 92, 32, '#2d7544'],
+      [108, 92, 32, '#2d7544'],
+      [80, 56, 36, '#398c51'],
+      [66, 78, 28, '#46a35e'],
+      [96, 76, 26, '#4da864']
+    ];
+    puffs.forEach(([px, py, r, col]) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Soft warm amber light from nearby street lanterns
+    const warmRim = ctx.createRadialGradient(64, 84, 6, 76, 82, 54);
+    warmRim.addColorStop(0, 'rgba(255, 220, 130, 0.28)');
+    warmRim.addColorStop(1, 'rgba(255, 180, 70, 0)');
+    ctx.fillStyle = warmRim;
+    ctx.beginPath();
+    ctx.arc(76, 82, 54, 0, Math.PI * 2);
+    ctx.fill();
+
+    return c;
+  }
+
+  function renderCafePatrons() {
+    const c = createOffscreen(170, 150);
+    const ctx = c.getContext('2d');
+
+    // Warm ambient lantern pool around table
+    const pool = ctx.createRadialGradient(85, 84, 6, 85, 84, 68);
+    pool.addColorStop(0, 'rgba(255, 208, 108, 0.36)');
+    pool.addColorStop(1, 'rgba(255, 140, 40, 0)');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.arc(85, 84, 68, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Helper for seated person in chair
+    function drawSeatedPerson(px, facingRight, shirtCol, headCol) {
+      const dir = facingRight ? 1 : -1;
+      // Chair back & legs
+      ctx.strokeStyle = '#3d1b0c';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(px - dir * 16, 72);
+      ctx.lineTo(px - dir * 16, 132);
+      ctx.moveTo(px - dir * 16, 102);
+      ctx.lineTo(px + dir * 8, 102);
+      ctx.lineTo(px + dir * 8, 132);
+      ctx.stroke();
+
+      // Seated legs
+      ctx.strokeStyle = '#2d1c3d';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(px - dir * 6, 98);
+      ctx.lineTo(px + dir * 10, 102);
+      ctx.lineTo(px + dir * 14, 128);
+      ctx.stroke();
+
+      // Torso
+      ctx.fillStyle = shirtCol;
+      roundRect(ctx, px - 12, 64, 24, 36, 8);
+      ctx.fill();
+
+      // Reaching arm holding tea/snack
+      ctx.strokeStyle = shirtCol;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(px + dir * 6, 72);
+      ctx.lineTo(px + dir * 22, 82);
+      ctx.stroke();
+
+      // Head & cap/scarf
+      ctx.fillStyle = '#d9a47e';
+      ctx.beginPath();
+      ctx.arc(px, 52, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = headCol;
+      ctx.beginPath();
+      ctx.arc(px - dir * 1, 48, 11, Math.PI * 0.9, Math.PI * 2.1);
+      ctx.fill();
+    }
+
+    drawSeatedPerson(42, true, '#e8dcc8', '#8c1e38');
+    drawSeatedPerson(128, false, '#4c75a8', '#f2e6d5');
+
+    // Round wooden cafe table in center
+    ctx.strokeStyle = '#471d0a';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(85, 92);
+    ctx.lineTo(85, 132);
+    ctx.moveTo(69, 132);
+    ctx.lineTo(101, 132);
+    ctx.stroke();
+
+    ctx.fillStyle = '#9c5223';
+    ctx.strokeStyle = '#3d1806';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(85, 90, 26, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing tea glasses & snack platter on table
+    ctx.fillStyle = '#ffe58f';
+    ctx.fillRect(74, 79, 5, 9);
+    ctx.fillRect(92, 79, 5, 9);
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(85, 86, 6, Math.PI, 0);
+    ctx.fill();
+
+    return c;
+  }
+
   function drawPointedArch(ctx, cx, bottomY, width, height) {
     const hw = width * 0.5;
     const springY = bottomY - height * 0.58;
@@ -922,12 +1067,12 @@
   }
 
   const BUILDING_TYPES = [
-    'bldg_windtower',
-    'bldg_medina_blue',
-    'bldg_dome_palace',
-    'bldg_terracotta_riad',
-    'bldg_saffron_souq',
-    'bldg_celadon_villa'
+    'terracotta_bazaar',
+    'cream_cafe',
+    'windtower',
+    'medina_indigo',
+    'pearl_dome',
+    'saffron_souq'
   ];
 
   class AssetStore {
@@ -945,17 +1090,22 @@
         prop_cart: renderSideStall('cart'),
         prop_lamp: renderSideStall('arch_lamp'),
         prop_palm: renderPalmPlanter(),
-        bldg_windtower: renderArabianBuilding('bldg_windtower'),
-        bldg_medina_blue: renderArabianBuilding('bldg_medina_blue'),
-        bldg_dome_palace: renderArabianBuilding('bldg_dome_palace'),
-        bldg_terracotta_riad: renderArabianBuilding('bldg_terracotta_riad'),
-        bldg_saffron_souq: renderArabianBuilding('bldg_saffron_souq'),
-        bldg_celadon_villa: renderArabianBuilding('bldg_celadon_villa')
+        prop_tree: renderStreetTree(),
+        prop_cafe_table: renderCafePatrons()
       };
 
       this.backdrop = null;
       this.backdropW = 0;
       this.backdropH = 0;
+
+      // Load generated 3D-illustrated Arabian waterfront skyline backdrop
+      this.horizonImg = new Image();
+      this.horizonLoaded = false;
+      this.horizonImg.onload = () => {
+        this.horizonLoaded = true;
+        this.backdrop = null; // Rebuild cached backdrop with crisp city art
+      };
+      this.horizonImg.src = 'assets/city-horizon.jpg';
     }
 
     getBackdrop(width, height, horizonY) {
@@ -1092,6 +1242,34 @@
       groundGrad.addColorStop(1, '#200c36');
       ctx.fillStyle = groundGrad;
       ctx.fillRect(0, horizonY, width, height - horizonY);
+
+      // 7. Overlay generated 3D-illustrated Arabian waterfront horizon artwork if decoded
+      if (this.horizonLoaded && this.horizonImg.naturalWidth > 0) {
+        const iw = this.horizonImg.naturalWidth;
+        const ih = this.horizonImg.naturalHeight;
+        // Crop right at shoreline (0..62% of image) so the city sits directly ahead of the road
+        // and the bay water flanks the city shoreline cleanly without cutting off the street.
+        const srcH = ih * 0.625;
+        const destH = horizonY + 8;
+        const scale = Math.max(width / iw, destH / srcH);
+        const drawW = iw * scale;
+        const drawH = srcH * scale;
+        const dx = (width - drawW) * 0.5;
+        const dy = destH - drawH;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, width, destH);
+        ctx.clip();
+        ctx.drawImage(this.horizonImg, 0, 0, iw, srcH, dx, dy, drawW, drawH);
+
+        // Soft twilight blend along bottom 18px of horizon so road & buildings merge naturally
+        const blend = ctx.createLinearGradient(0, horizonY - 14, 0, destH);
+        blend.addColorStop(0, 'rgba(92, 48, 96, 0)');
+        blend.addColorStop(1, 'rgba(84, 42, 92, 0.85)');
+        ctx.fillStyle = blend;
+        ctx.fillRect(0, horizonY - 14, width, 24);
+        ctx.restore();
+      }
 
       this.backdrop = c;
       this.backdropW = width;

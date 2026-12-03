@@ -26,6 +26,7 @@
       this.callbacks = callbacks || {};
 
       this.spawner = new LanternRun.PatternSpawner(this);
+      this._projectBound = this.project.bind(this);
       this.entityPool = [];
       this.activeEntities = [];
       this.particlePool = [];
@@ -116,19 +117,26 @@
       this.bufferTimer = 0;
 
       this.spawner.reset();
-      // Pre-populate diverse Arabian homes + foreground bazaar stalls
+      // Pre-populate continuous Z-locked 3D Arabian homes + sidewalk props (trees, seated cafe patrons, carts)
       const bldgs = LanternRun.Assets.buildingTypes;
-      const props = ['prop_stall', 'prop_cart', 'prop_palm', 'prop_lamp'];
+      const leftProps = ['prop_cart', 'prop_tree', 'prop_palm'];
+      const rightProps = ['prop_cafe_table', 'prop_palm', 'prop_tree'];
       let idx = 0;
-      for (let z = 0.08; z <= 0.98; z += 0.15) {
-        this.spawnEntity({ kind: 'building', type: bldgs[idx % bldgs.length], lane: -2.95, y: 0, z });
-        this.spawnEntity({ kind: 'building', type: bldgs[(idx + 3) % bldgs.length], lane: 2.95, y: 0, z: z + 0.04 });
-        if (idx % 2 === 0) {
-          this.spawnEntity({ kind: 'prop', type: props[idx % props.length], lane: -2.02, y: 0, z: z + 0.03 });
-          this.spawnEntity({ kind: 'prop', type: props[(idx + 2) % props.length], lane: 2.02, y: 0, z: z + 0.08 });
+      let z = 0.04;
+      for (; z <= 0.96; z += 0.16) {
+        const leftB = bldgs[idx % bldgs.length];
+        const rightB = bldgs[(idx + 3) % bldgs.length];
+        this.spawnEntity({ kind: 'building', type: leftB, lane: -2.02, y: 0, z });
+        this.spawnEntity({ kind: 'building', type: rightB, lane: 2.02, y: 0, z });
+        if (idx % 2 === 1) {
+          this.spawnEntity({ kind: 'prop', type: leftProps[idx % leftProps.length], lane: -1.78, y: 0, z: z + 0.04 });
+          this.spawnEntity({ kind: 'prop', type: rightProps[idx % rightProps.length], lane: 1.78, y: 0, z: z + 0.07 });
         }
         idx++;
       }
+      this.spawner.nextBuildingZ = z;
+      this.spawner.lastLeftBldg = bldgs[(idx - 1) % bldgs.length];
+      this.spawner.lastRightBldg = bldgs[(idx + 2) % bldgs.length];
     }
 
     resize() {
@@ -161,8 +169,7 @@
         if (this.state === 'PLAYING') {
           this.update(dt);
         } else if (this.state === 'MENU') {
-          this.roadScroll = (this.roadScroll + dt * 0.18) % 1;
-          this.player.runPhase += dt * 7;
+          this.elapsed += dt;
         }
 
         this.render();
@@ -426,7 +433,8 @@
           this._checkCollision(e, speedBoostActive);
         }
 
-        if (e.z < -0.04 || e.hit) {
+        const removeZ = e.kind === 'building' ? -0.195 : -0.04;
+        if (e.z < removeZ || e.hit) {
           e.active = false;
           this.activeEntities.splice(i, 1);
           this.entityPool.push(e);
@@ -594,7 +602,7 @@
       const fov = CFG.FOV_SCALE;
       const sHorizon = fov / (1 + fov);
       const sPlayer = fov / (CFG.PLAYER_Z + fov);
-      const s = fov / (Math.max(-0.08, z) + fov);
+      const s = fov / (Math.max(-0.21, z) + fov);
 
       const depthT = (s - sHorizon) / (sPlayer - sHorizon);
       const scale = Math.max(0.06, 0.12 + 0.88 * depthT);
@@ -625,17 +633,22 @@
 
       // 3. Depth-sorted entities + atmospheric horizon mist + runner
       const playerZ = CFG.PLAYER_Z;
-      this.activeEntities.sort((a, b) => b.z - a.z);
+      this.activeEntities.sort((a, b) => {
+        const az = a.kind === 'building' ? a.z + 0.145 : a.z;
+        const bz = b.kind === 'building' ? b.z + 0.145 : b.z;
+        return bz - az;
+      });
 
       let mistDrawn = false;
       let playerDrawn = false;
       for (let i = 0; i < this.activeEntities.length; i++) {
         const e = this.activeEntities[i];
-        if (!mistDrawn && e.z < 0.76) {
+        const ez = e.kind === 'building' ? e.z + 0.145 : e.z;
+        if (!mistDrawn && ez < 0.76) {
           this._renderHorizonMist(ctx);
           mistDrawn = true;
         }
-        if (!playerDrawn && e.z < playerZ) {
+        if (!playerDrawn && ez < playerZ) {
           this._renderRunner(ctx);
           playerDrawn = true;
         }
@@ -661,17 +674,22 @@
     }
 
     _renderHorizonMist(ctx) {
-      const mistH = this.height * 0.21;
-      const mist = ctx.createLinearGradient(0, this.horizonY - 14, 0, this.horizonY + mistH);
-      mist.addColorStop(0, 'rgba(210, 102, 128, 0.56)');
-      mist.addColorStop(0.28, 'rgba(138, 62, 118, 0.34)');
-      mist.addColorStop(0.68, 'rgba(54, 24, 82, 0.14)');
+      const mistH = this.height * 0.14;
+      const mist = ctx.createLinearGradient(0, this.horizonY - 2, 0, this.horizonY + mistH);
+      mist.addColorStop(0, 'rgba(196, 108, 134, 0.42)');
+      mist.addColorStop(0.35, 'rgba(116, 52, 108, 0.22)');
       mist.addColorStop(1, 'rgba(32, 14, 56, 0)');
       ctx.fillStyle = mist;
-      ctx.fillRect(0, this.horizonY - 14, this.width, mistH + 14);
+      ctx.fillRect(0, this.horizonY - 2, this.width, mistH + 2);
     }
 
     _renderRoad(ctx) {
+      // Subtle waterfront seawall ledge at horizon so the street meets the harbor cleanly
+      ctx.fillStyle = '#4e2752';
+      ctx.fillRect(0, this.horizonY - 2, this.width, 6);
+      ctx.fillStyle = 'rgba(255, 214, 136, 0.45)';
+      ctx.fillRect(0, this.horizonY - 2, this.width, 1.5);
+
       // Warm sandstone promenade sidewalks flanking both sides of the paved road
       [-1, 1].forEach((side) => {
         const inner = side * 1.55;
@@ -846,17 +864,27 @@
     }
 
     _renderEntity(ctx, e) {
+      if (e.kind === 'building') {
+        // Keep solid 3D buildings opaque (no x-ray ghosting or edge popping);
+        // distant blending is handled cleanly by _renderHorizonMist.
+        if (e.z > 1.05 || e.z + 0.145 < -0.04) return;
+        ctx.save();
+        LanternRun.Render3D.drawBuilding(ctx, this._projectBound, e);
+        ctx.restore();
+        return;
+      }
+
       const p = this.project(e.lane, e.y, e.z);
       const groundP = this.project(e.lane, 0, e.z);
       if (p.scale <= 0.05) return;
 
-      // Smoothstep fade-in from opacity 0 at horizon + soft fade-out at camera edge
+      // Smoothstep fade-in from opacity 0 at horizon + soft fade-out past camera
       let fade = 1;
       if (e.z > 0.76) {
         const t = Math.max(0, Math.min(1, (1.04 - e.z) / 0.28));
         fade = t * t * (3 - 2 * t);
-      } else if (e.z < 0.04) {
-        fade = Math.max(0, (e.z + 0.03) / 0.07);
+      } else if (e.z < 0.02) {
+        fade = Math.max(0, (e.z + 0.03) / 0.05);
       }
       if (fade <= 0.01) return;
 
@@ -865,27 +893,28 @@
 
       const sprites = LanternRun.Assets.sprites;
 
-      if (e.kind === 'building') {
-        const spr = sprites[e.type];
-        const w = 248 * p.scale;
-        const h = 342 * p.scale;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        if (e.lane > 0) ctx.scale(-1, 1);
-        ctx.drawImage(spr, -w * 0.5, -h * 0.96, w, h);
-        ctx.restore();
-        ctx.restore();
-        return;
-      }
-
       if (e.kind === 'prop') {
         const spr = sprites[e.type];
-        const isPalm = e.type === 'prop_palm';
-        const w = (isPalm ? 115 : 155) * p.scale;
-        const h = (isPalm ? 165 : 180) * p.scale;
+        let w = 132 * p.scale;
+        let h = 154 * p.scale;
+        if (e.type === 'prop_palm') {
+          w = 96 * p.scale;
+          h = 142 * p.scale;
+        } else if (e.type === 'prop_tree') {
+          w = 136 * p.scale;
+          h = 186 * p.scale;
+        } else if (e.type === 'prop_cafe_table') {
+          w = 134 * p.scale;
+          h = 118 * p.scale;
+        }
+        ctx.fillStyle = 'rgba(16, 6, 26, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(groundP.x, groundP.y + 2 * p.scale, 30 * p.scale, 8 * p.scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.save();
         ctx.translate(p.x, p.y);
-        if (e.lane > 0) ctx.scale(-1, 1);
+        if (e.lane > 0 && e.type !== 'prop_cafe_table') ctx.scale(-1, 1);
         ctx.drawImage(spr, -w * 0.5, -h * 0.94, w, h);
         ctx.restore();
         ctx.restore();
@@ -929,17 +958,7 @@
         ctx.ellipse(groundP.x, groundP.y + 2 * p.scale, 42 * p.scale, 11 * p.scale, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        const spr = sprites[e.type];
-        let w = 104 * p.scale;
-        let h = 72 * p.scale;
-        if (e.type === 'crates') {
-          w = 106 * p.scale;
-          h = 124 * p.scale;
-        } else if (e.type === 'banner') {
-          w = 118 * p.scale;
-          h = 128 * p.scale;
-        }
-        ctx.drawImage(spr, p.x - w * 0.5, p.y - h * 0.94, w, h);
+        LanternRun.Render3D.drawObstacle(ctx, this._projectBound, e, this.player.cameraLane);
       }
 
       ctx.restore();
