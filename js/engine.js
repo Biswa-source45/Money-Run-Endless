@@ -27,6 +27,9 @@
 
       this.spawner = new LanternRun.PatternSpawner(this);
       this._projectBound = this.project.bind(this);
+      this.fadeCanvas = document.createElement('canvas');
+      this.fadeCtx = this.fadeCanvas.getContext('2d');
+      this.fadeScale = 0.85;
       this.entityPool = [];
       this.activeEntities = [];
       this.particlePool = [];
@@ -123,12 +126,12 @@
       const rightProps = ['prop_cafe_table', 'prop_palm', 'prop_tree'];
       let idx = 0;
       let z = 0.04;
-      for (; z <= 0.96; z += 0.16) {
+      for (; z <= 0.98; z += 0.16) {
         const leftB = bldgs[idx % bldgs.length];
         const rightB = bldgs[(idx + 3) % bldgs.length];
         this.spawnEntity({ kind: 'building', type: leftB, lane: -2.02, y: 0, z });
         this.spawnEntity({ kind: 'building', type: rightB, lane: 2.02, y: 0, z });
-        if (idx % 2 === 1) {
+        if (idx % 2 === 1 && z <= 0.92) {
           this.spawnEntity({ kind: 'prop', type: leftProps[idx % leftProps.length], lane: -1.78, y: 0, z: z + 0.04 });
           this.spawnEntity({ kind: 'prop', type: rightProps[idx % rightProps.length], lane: 1.78, y: 0, z: z + 0.07 });
         }
@@ -148,6 +151,10 @@
       this.canvas.width = Math.round(this.width * this.dpr);
       this.canvas.height = Math.round(this.height * this.dpr);
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+      // Low-res offscreen scratch canvas creates soft blurry 0->100% opacity ease-in for distant 3D homes
+      this.fadeCanvas.width = Math.max(120, Math.round(this.width * this.fadeScale));
+      this.fadeCanvas.height = Math.max(160, Math.round(this.height * this.fadeScale));
 
       this.horizonY = this.height * CFG.HORIZON_RATIO;
       this.playerGroundY = this.height * 0.82;
@@ -433,7 +440,7 @@
           this._checkCollision(e, speedBoostActive);
         }
 
-        const removeZ = e.kind === 'building' ? -0.195 : -0.04;
+        const removeZ = e.kind === 'building' ? -0.145 : -0.04;
         if (e.z < removeZ || e.hit) {
           e.active = false;
           this.activeEntities.splice(i, 1);
@@ -597,18 +604,17 @@
       });
     }
 
-    // 2.5D Perspective Projection
+    // 2.5D Perspective Projection (strict linear perspective, zero sideways curve)
     project(lane, y, z) {
       const fov = CFG.FOV_SCALE;
       const sHorizon = fov / (1 + fov);
       const sPlayer = fov / (CFG.PLAYER_Z + fov);
-      const s = fov / (Math.max(-0.21, z) + fov);
+      const s = fov / (Math.max(0.002, z) + fov);
 
       const depthT = (s - sHorizon) / (sPlayer - sHorizon);
       const scale = Math.max(0.06, 0.12 + 0.88 * depthT);
       const screenY = this.horizonY + (this.playerGroundY - this.horizonY) * depthT - y * this.unitHeightPx * scale;
-      const camShift = this.player ? this.player.cameraLane * (0.35 + 0.65 * Math.max(0, depthT)) : 0;
-      const screenX = this.width * 0.5 + (lane - camShift) * CFG.LANE_WORLD_STEP * (this.roadHalfWidthAtPlayer / 0.48) * scale;
+      const screenX = this.width * 0.5 + lane * CFG.LANE_WORLD_STEP * (this.roadHalfWidthAtPlayer / 0.48) * scale;
 
       return { x: screenX, y: screenY, scale, depthT };
     }
@@ -628,10 +634,11 @@
       const backdrop = LanternRun.Assets.getBackdrop(w, h, this.horizonY);
       ctx.drawImage(backdrop, 0, 0, w, h);
 
-      // 2. Perspective 3-Lane Road & Sidewalk Promenade
+      // 2. Perspective 3-Lane Road, Sidewalk Promenade & Soft Horizon Glow
       this._renderRoad(ctx);
+      this._renderHorizonMist(ctx);
 
-      // 3. Depth-sorted entities + atmospheric horizon mist + runner
+      // 3. Depth-sorted entities + runner (no mid-loop mist cut that could blink brightness)
       const playerZ = CFG.PLAYER_Z;
       this.activeEntities.sort((a, b) => {
         const az = a.kind === 'building' ? a.z + 0.145 : a.z;
@@ -639,23 +646,15 @@
         return bz - az;
       });
 
-      let mistDrawn = false;
       let playerDrawn = false;
       for (let i = 0; i < this.activeEntities.length; i++) {
         const e = this.activeEntities[i];
         const ez = e.kind === 'building' ? e.z + 0.145 : e.z;
-        if (!mistDrawn && ez < 0.76) {
-          this._renderHorizonMist(ctx);
-          mistDrawn = true;
-        }
         if (!playerDrawn && ez < playerZ) {
           this._renderRunner(ctx);
           playerDrawn = true;
         }
         this._renderEntity(ctx, e);
-      }
-      if (!mistDrawn) {
-        this._renderHorizonMist(ctx);
       }
       if (!playerDrawn) {
         this._renderRunner(ctx);
@@ -713,29 +712,22 @@
         ctx.fill();
       });
 
-      // Sidewalk paving courses
-      const sideBands = 14;
+      // Calm sidewalk stone seams (low-contrast to prevent visual strobing)
+      const sideBands = 8;
       const sideStep = 1 / sideBands;
       const sideOffset = this.roadScroll % sideStep;
+      ctx.strokeStyle = 'rgba(255, 206, 145, 0.08)';
+      ctx.lineWidth = 1;
       for (let i = 0; i <= sideBands; i++) {
-        const z1 = i * sideStep - sideOffset;
-        const z2 = z1 + sideStep * 0.48;
-        if (z2 <= 0 || z1 >= 1) continue;
-        const cz1 = Math.max(0, z1);
-        const cz2 = Math.min(1, z2);
+        const zLine = i * sideStep - sideOffset;
+        if (zLine <= 0.01 || zLine >= 0.98) continue;
         [-1, 1].forEach((side) => {
-          const aI = this.project(side * 1.55, 0, cz2);
-          const aO = this.project(side * 3.6, 0, cz2);
-          const bI = this.project(side * 1.55, 0, cz1);
-          const bO = this.project(side * 3.6, 0, cz1);
-          ctx.fillStyle = 'rgba(255, 206, 145, 0.05)';
+          const pI = this.project(side * 1.55, 0, zLine);
+          const pO = this.project(side * 3.6, 0, zLine);
           ctx.beginPath();
-          ctx.moveTo(aI.x, aI.y);
-          ctx.lineTo(aO.x, aO.y);
-          ctx.lineTo(bO.x, bO.y);
-          ctx.lineTo(bI.x, bI.y);
-          ctx.closePath();
-          ctx.fill();
+          ctx.moveTo(pI.x, pI.y);
+          ctx.lineTo(pO.x, pO.y);
+          ctx.stroke();
         });
       }
 
@@ -759,8 +751,8 @@
       ctx.closePath();
       ctx.fill();
 
-      // Perspective interlocking cobblestone paving courses (locked to world Z speed)
-      const cobbleRows = 18;
+      // Calm perspective cobblestone mortar courses (no high-frequency zebra strobing)
+      const cobbleRows = 11;
       const rowStep = 1 / cobbleRows;
       const rowOffset = this.roadScroll % rowStep;
       const rowBaseIdx = Math.floor(this.roadScroll / rowStep);
@@ -774,31 +766,19 @@
 
         const pLF = this.project(-1.52, 0, czF);
         const pRF = this.project(1.52, 0, czF);
-        const pLB = this.project(-1.52, 0, czB);
-        const pRB = this.project(1.52, 0, czB);
-
         const isAlt = (i + rowBaseIdx) % 2 === 0;
-        ctx.fillStyle = isAlt ? 'rgba(255, 224, 180, 0.055)' : 'rgba(28, 10, 42, 0.14)';
-        ctx.beginPath();
-        ctx.moveTo(pLB.x, pLB.y);
-        ctx.lineTo(pRB.x, pRB.y);
-        ctx.lineTo(pRF.x, pRF.y);
-        ctx.lineTo(pLF.x, pLF.y);
-        ctx.closePath();
-        ctx.fill();
 
-        // Horizontal stone mortar seam
         if (zFront > 0.01 && zFront < 0.96) {
-          ctx.strokeStyle = `rgba(34, 12, 48, ${0.22 + pLF.scale * 0.28})`;
-          ctx.lineWidth = Math.max(0.8, 1.8 * pLF.scale);
+          ctx.strokeStyle = `rgba(34, 12, 48, ${0.14 + pLF.scale * 0.16})`;
+          ctx.lineWidth = Math.max(0.8, 1.5 * pLF.scale);
           ctx.beginPath();
           ctx.moveTo(pLF.x, pLF.y);
           ctx.lineTo(pRF.x, pRF.y);
           ctx.stroke();
 
           // Staggered vertical cobblestone joints across the 3 lanes
-          const jointShift = isAlt ? 0.22 : 0;
-          for (let jl = -1.25 + jointShift; jl <= 1.35; jl += 0.44) {
+          const jointShift = isAlt ? 0.24 : 0;
+          for (let jl = -1.25 + jointShift; jl <= 1.35; jl += 0.48) {
             const jF = this.project(jl, 0, czF);
             const jB = this.project(jl, 0, czB);
             ctx.beginPath();
@@ -865,9 +845,39 @@
 
     _renderEntity(ctx, e) {
       if (e.kind === 'building') {
-        // Keep solid 3D buildings opaque (no x-ray ghosting or edge popping);
-        // distant blending is handled cleanly by _renderHorizonMist.
-        if (e.z > 1.05 || e.z + 0.145 < -0.04) return;
+        if (e.z >= 0.98 || e.z + 0.145 <= 0.008) return;
+
+        // Short, clean 0% -> 100% horizon emergence (0.98 -> 0.84) so distant buildings
+        // appear smoothly without creating a long ghostly semi-transparent tunnel.
+        if (e.z > 0.84) {
+          const t = Math.max(0, Math.min(1, (0.98 - e.z) / 0.14));
+          const alpha = t * t * (3 - 2 * t);
+          if (alpha <= 0.01) return;
+
+          const sctx = this.fadeCtx;
+          sctx.setTransform(1, 0, 0, 1, 0, 0);
+          sctx.clearRect(0, 0, this.fadeCanvas.width, this.fadeCanvas.height);
+          sctx.setTransform(this.fadeScale, 0, 0, this.fadeScale, 0, 0);
+          LanternRun.Render3D.drawBuilding(sctx, this._projectBound, e);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(
+            this.fadeCanvas,
+            0,
+            0,
+            this.fadeCanvas.width,
+            this.fadeCanvas.height,
+            0,
+            0,
+            this.width,
+            this.height
+          );
+          ctx.restore();
+          return;
+        }
+
         ctx.save();
         LanternRun.Render3D.drawBuilding(ctx, this._projectBound, e);
         ctx.restore();
@@ -878,10 +888,10 @@
       const groundP = this.project(e.lane, 0, e.z);
       if (p.scale <= 0.05) return;
 
-      // Smoothstep fade-in from opacity 0 at horizon + soft fade-out past camera
+      // Short clean ease-in at horizon + soft fade-out past camera
       let fade = 1;
-      if (e.z > 0.76) {
-        const t = Math.max(0, Math.min(1, (1.04 - e.z) / 0.28));
+      if (e.z > 0.84) {
+        const t = Math.max(0, Math.min(1, (0.98 - e.z) / 0.14));
         fade = t * t * (3 - 2 * t);
       } else if (e.z < 0.02) {
         fade = Math.max(0, (e.z + 0.03) / 0.05);

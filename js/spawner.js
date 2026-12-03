@@ -48,9 +48,9 @@
         this.propTimer = 0.34 + Math.random() * 0.16;
       }
 
-      // Z-locked continuous building spawning (zero overlap, zero gap, zero flicker at any speed)
+      // Z-locked continuous building spawning starting at z=0.98 (0% opacity at horizon)
       this.nextBuildingZ -= speed * dt;
-      while (this.nextBuildingZ <= 0.92) {
+      while (this.nextBuildingZ <= 0.98) {
         this._spawnCityBuildings(this.nextBuildingZ);
         this.nextBuildingZ += 0.16;
       }

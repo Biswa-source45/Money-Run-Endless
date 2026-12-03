@@ -454,7 +454,8 @@ body {
 }
 
 .modal-lantern-emblem {
-  animation: floatBob 2.4s ease-in-out infinite;
+  display: grid;
+  place-items: center;
 }
 
 .modal-title {

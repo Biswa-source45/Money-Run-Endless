@@ -15,7 +15,7 @@
     GROUND_RATIO: 0.90,
     FOV_SCALE: 0.24,
     LANE_WORLD_STEP: 0.31,
-    CAMERA_LANE_FOLLOW: 0.28,
+    CAMERA_LANE_FOLLOW: 0,
 
     // Forward speed (z-units per second)
     BASE_SPEED: 0.54,
